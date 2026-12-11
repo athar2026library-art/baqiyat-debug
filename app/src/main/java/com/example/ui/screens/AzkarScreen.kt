@@ -54,6 +54,7 @@ import com.example.ui.AppViewModel
 import com.example.ui.AudioPlayer
 import com.example.ui.ShareHelper
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,7 +62,8 @@ import kotlinx.coroutines.launch
 fun AzkarScreen(
     category: String,
     viewModel: AppViewModel,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    playOnOpen: Boolean = false
 ) {
     val customWirds by viewModel.customWirds.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
@@ -98,6 +100,8 @@ fun AzkarScreen(
     val hideSources by viewModel.hideSources.collectAsStateWithLifecycle()
     val autoPlayEnabled by viewModel.autoPlayEnabled.collectAsStateWithLifecycle()
     val audioSpeed by viewModel.audioSpeed.collectAsStateWithLifecycle()
+    val onlineNarration by viewModel.onlineNarration.collectAsStateWithLifecycle()
+    var commandAutoPlay by remember(category, playOnOpen) { mutableStateOf(playOnOpen) }
     val reciterId by viewModel.reciterId.collectAsStateWithLifecycle()
 
     var currentIndex by remember { mutableIntStateOf(0) }
@@ -114,6 +118,7 @@ fun AzkarScreen(
     }
     val isPlaying by audioPlayer.isPlaying.collectAsStateWithLifecycle()
     val playbackError by audioPlayer.error.collectAsStateWithLifecycle()
+    val narrationStatus by audioPlayer.narrationStatus.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
 
     DisposableEffect(audioPlayer) {
@@ -269,10 +274,11 @@ fun AzkarScreen(
                 onCompletion = onComplete
             )
         } else {
-            audioPlayer.playLoop(
+            audioPlayer.playNarration(
                 text = currentZekr.text,
                 times = repetitions,
                 rate = audioSpeed,
+                online = onlineNarration,
                 onCompletion = onComplete
             )
         }
@@ -284,9 +290,12 @@ fun AzkarScreen(
     LaunchedEffect(currentIndex, autoPlayEnabled) {
         if (isInitialized) {
             audioPlayer.stop()
-            if (autoPlayEnabled) {
+            if (autoPlayEnabled || commandAutoPlay) {
                 delay(350)
-                playCurrentZekr(1, true)
+                if (selectedAudioUrl.isNullOrBlank()) {
+                    kotlinx.coroutines.withTimeoutOrNull(5_000L) { audioPlayer.speechReady.first { it } }
+                }
+                playCurrentZekr(countRemaining.coerceAtLeast(1), true)
             }
         }
     }
@@ -372,7 +381,7 @@ fun AzkarScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilledTonalIconButton(onClick = {
-                            if (isPlaying) audioPlayer.stop()
+                            if (isPlaying) { commandAutoPlay = false; audioPlayer.stop() }
                             else playCurrentZekr(1, false)
                         }) {
                             Icon(
@@ -387,13 +396,14 @@ fun AzkarScreen(
                             Icon(Icons.Default.RepeatOne, contentDescription = "تكرار 5 مرات")
                         }
                     }
+                    narrationStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     playbackError?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                     if (selectedAudioUrl.isNullOrBlank()) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "لا يتوفر تسجيل منفصل لهذا الذكر. زر الاستماع يستخدم نطق الهاتف الآلي وقد يخطئ في التشكيل؛ للتلاوة اعتمد التسجيل البشري إن توفر.",
+                            "لا يتوفر تسجيل بشري منفصل لهذا الذكر. الصوت الآلي قد يخطئ في التشكيل؛ استخدم التسجيل البشري إن توفر.",
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.bodySmall,

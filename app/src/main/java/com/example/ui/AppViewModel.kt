@@ -96,6 +96,9 @@ class AppViewModel(
     val autoPlayEnabled: StateFlow<Boolean> = settingsRepository.autoPlayFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    val onlineNarration = settingsRepository.onlineNarrationFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     val audioSpeed: StateFlow<Float> = settingsRepository.audioSpeedFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1.0f)
     val reciterId: StateFlow<String> = settingsRepository.reciterIdFlow
@@ -161,7 +164,7 @@ class AppViewModel(
     private val _chatMessages = MutableStateFlow(
         listOf(
             ChatMessage(
-                "السلام عليكم، أنا المساعد المحلي. أبحث في الأذكار والمصادر المضمّنة على جهازك دون الاتصال بخدمة ذكاء اصطناعي سحابية.",
+                "السلام عليكم، أنا المساعد المحلي. جرّب: شغّل أذكار الصباح، افتح المسبحة، أو شغّل الاتصال. وأبحث في الأذكار والمصادر المضمّنة على جهازك.",
                 isUser = false
             )
         )
@@ -268,6 +271,8 @@ class AppViewModel(
     fun setAutoPlay(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setAutoPlay(enabled) }
     }
+    fun setOnlineNarration(enabled: Boolean) { viewModelScope.launch { settingsRepository.setOnlineNarration(enabled) } }
+
     fun setAudioSpeed(speed: Float) {
         viewModelScope.launch { settingsRepository.setAudioSpeed(speed) }
     }
@@ -316,6 +321,10 @@ class AppViewModel(
 
     fun deleteCustomWird(id: String) {
         viewModelScope.launch { settingsRepository.deleteCustomWird(id) }
+    }
+
+    fun reportCommand(text: String, result: String) {
+        _chatMessages.update { it + ChatMessage(text, true) + ChatMessage(result, false) }
     }
 
     fun sendChatMessage(text: String) {

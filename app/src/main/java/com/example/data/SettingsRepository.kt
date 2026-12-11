@@ -40,6 +40,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     private val REMINDER_SLEEP_TIME = stringPreferencesKey("reminder_sleep_time")
     private val REMINDER_FRIDAY_TIME = stringPreferencesKey("reminder_friday_time")
     private val AUTO_PLAY = booleanPreferencesKey("auto_play")
+    private val ONLINE_NARRATION = booleanPreferencesKey("online_narration")
     private val AUDIO_SPEED = floatPreferencesKey("audio_speed")
     private val RECITER_ID = stringPreferencesKey("reciter_id")
     private val CUSTOM_WIRDS = stringPreferencesKey("custom_wirds")
@@ -69,6 +70,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     val reminderSleepTimeFlow: Flow<String> = dataStore.data.map { it[REMINDER_SLEEP_TIME] ?: "22:00" }
     val reminderFridayTimeFlow: Flow<String> = dataStore.data.map { it[REMINDER_FRIDAY_TIME] ?: "09:00" }
     val autoPlayFlow: Flow<Boolean> = dataStore.data.map { it[AUTO_PLAY] ?: false }
+    val onlineNarrationFlow: Flow<Boolean> = dataStore.data.map { it[ONLINE_NARRATION] ?: false }
     val audioSpeedFlow: Flow<Float> = dataStore.data.map { it[AUDIO_SPEED] ?: 1.0f }
     val reciterIdFlow: Flow<String> = dataStore.data.map { it[RECITER_ID] ?: "mishary" }
     val customWirdsFlow: Flow<List<CustomWird>> = dataStore.data.map { CustomWirds.decode(it[CUSTOM_WIRDS]) }
@@ -166,6 +168,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     suspend fun setAutoPlay(enabled: Boolean) { dataStore.edit { it[AUTO_PLAY] = enabled } }
+    suspend fun setOnlineNarration(enabled: Boolean) { dataStore.edit { it[ONLINE_NARRATION] = enabled } }
     suspend fun setAudioSpeed(speed: Float) {
         val allowed = listOf(0.75f, 1.0f, 1.25f)
         val selected = allowed.minByOrNull { kotlin.math.abs(it - speed) } ?: 1.0f

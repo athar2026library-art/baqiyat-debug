@@ -46,6 +46,13 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
     val speechReady: StateFlow<Boolean> = _speechReady.asStateFlow()
     private val _voiceName = MutableStateFlow<String?>(null)
     val voiceName: StateFlow<String?> = _voiceName.asStateFlow()
+    private val _narrationStatus = MutableStateFlow<String?>(null)
+    val narrationStatus: StateFlow<String?> = _narrationStatus.asStateFlow()
+    private data class NetworkSynthesis(val id: String, val partial: File, val destination: File,
+        val text: String, val repetitions: Int, val rate: Float, val completion: (() -> Unit)?)
+    private var networkSynthesis: NetworkSynthesis? = null
+    private var localVoice: Voice? = null
+    private var onlineVoice: Voice? = null
     private val activeUtterances = ConcurrentHashMap.newKeySet<String>()
     private var speechRate = DEFAULT_TTS_RATE
 
@@ -62,12 +69,19 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
     private var ttsSequenceCompletion: (() -> Unit)? = null
 
     private val audioCacheDirectory = File(appContext.filesDir, "reciter-audio")
+    private val syntheticDirectory = File(appContext.noBackupFilesDir, "synthetic-narration")
+    private val synthesisTimeout = Runnable { networkSynthesis?.let { completeNetworkSynthesis(it.id, false) } }
 
     init {
         tts = TextToSpeech(appContext, this)
     }
 
     override fun onInit(status: Int) {
+        mainHandler.post { finishInitialization(status) }
+    }
+
+    private fun finishInitialization(status: Int) {
+        if (tts == null) return
         if (status != TextToSpeech.SUCCESS) {
             _error.value = "محرك النطق غير متاح على الجهاز."
             Log.e(TAG, "TTS initialization failed with status=$status")
@@ -76,7 +90,9 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
 
         val engine = tts ?: return
         val result = engine.setLanguage(Locale.forLanguageTag("ar"))
-        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+        selectArabicVoice(engine)
+        if ((result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) &&
+            localVoice == null && onlineVoice == null) {
             _error.value = "ثبّت صوتاً عربياً من إعدادات النطق في الهاتف."
             Log.w(TAG, "Arabic TTS is unavailable on this device")
             return
@@ -84,7 +100,6 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
 
         engine.setSpeechRate(speechRate)
         engine.setPitch(1.0f)
-        selectArabicVoice(engine)
         engine.setOnUtteranceProgressListener(
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
@@ -92,16 +107,20 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
                 }
 
                 override fun onDone(utteranceId: String?) {
-                    mainHandler.post { finishTtsUtterance(utteranceId, true) }
+                    mainHandler.post { handleUtterance(utteranceId, true) }
                 }
 
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
-                    mainHandler.post { finishTtsUtterance(utteranceId, false) }
+                    mainHandler.post { handleUtterance(utteranceId, false) }
+                }
+
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    mainHandler.post { handleUtterance(utteranceId, false) }
                 }
 
                 override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                    mainHandler.post { finishTtsUtterance(utteranceId, false) }
+                    mainHandler.post { handleUtterance(utteranceId, false) }
                 }
             }
         )
@@ -111,23 +130,122 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
     }
 
     private fun selectArabicVoice(engine: TextToSpeech) {
-        val selected = engine.voices.orEmpty()
+        val voices = engine.voices.orEmpty()
             .filter { it.locale.language.equals("ar", ignoreCase = true) }
-            .sortedWith(
-                compareBy<Voice> { it.isNetworkConnectionRequired }
-                    .thenByDescending { it.quality }
-                    .thenBy { if (it.locale == Locale("ar", "SA")) 0 else 1 }
-            )
-            .firstOrNull()
+            .sortedWith(compareByDescending<Voice> { it.quality }
+                .thenBy { if (it.locale == Locale("ar", "SA")) 0 else 1 }
+                .thenBy { it.latency })
+        localVoice = voices.firstOrNull { !it.isNetworkConnectionRequired }
+            ?: engine.voice?.takeIf { it.locale.language == "ar" && !it.isNetworkConnectionRequired }
+        onlineVoice = voices.firstOrNull { it.isNetworkConnectionRequired }
+        selectLocalVoice(engine)
+    }
 
-        selected?.let { voice ->
-            runCatching {
-                engine.voice = voice
-                val active = engine.voice ?: voice
-                _voiceName.value = active.locale.getDisplayName(Locale("ar")) +
-                    if (active.isNetworkConnectionRequired) " — يتطلب اتصالاً" else " — دون إنترنت"
-            }.onFailure { Log.w(TAG, "Unable to select Arabic TTS voice", it) }
+    private fun selectLocalVoice(engine: TextToSpeech): Boolean {
+        val voice = localVoice ?: return false
+        return runCatching {
+            if (engine.setVoice(voice) != TextToSpeech.SUCCESS) return false
+            _voiceName.value = voice.locale.getDisplayName(Locale("ar")) + " — دون إنترنت"
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Opt-in network TTS rendered once to an app-private WAV; subsequent plays use that file. */
+    fun playNarration(text: String, times: Int, rate: Float, online: Boolean,
+                      onCompletion: (() -> Unit)? = null) {
+        val clean = cleanForSpeech(text)
+        if (clean.isBlank() || times < 1) return
+        if (!online) {
+            _narrationStatus.value = null
+            playLoop(text, times, rate, onCompletion)
+            return
         }
+        stop()
+        _error.value = null
+        val destination = File(syntheticDirectory, NarrationText.cacheKey(clean) + ".wav")
+        if (validGeneratedFile(destination)) {
+            destination.setLastModified(System.currentTimeMillis())
+            _narrationStatus.value = "صوت آلي محفوظ — دون إنترنت"
+            playSource(destination.absolutePath, rate, times, onCompletion)
+            return
+        }
+        val engine = tts
+        val voice = onlineVoice
+        if (!isInitialized || engine == null || voice == null ||
+            clean.length > TextToSpeech.getMaxSpeechInputLength() ||
+            (!syntheticDirectory.isDirectory && !syntheticDirectory.mkdirs())) {
+            fallbackNarration(text, times, rate, onCompletion)
+            return
+        }
+        val id = UUID.randomUUID().toString()
+        val partial = File(syntheticDirectory, "$id.part")
+        networkSynthesis = NetworkSynthesis(id, partial, destination, text, times, rate, onCompletion)
+        _isPlaying.value = true
+        _narrationStatus.value = "جارٍ توليد الصوت عبر الإنترنت وحفظه…"
+        val result = runCatching {
+            if (engine.setVoice(voice) != TextToSpeech.SUCCESS) TextToSpeech.ERROR
+            else {
+                _voiceName.value = voice.locale.getDisplayName(Locale("ar")) + " — عبر الإنترنت"
+                engine.setSpeechRate(1f)
+                engine.synthesizeToFile(clean, android.os.Bundle(), partial, id)
+            }
+        }.getOrDefault(TextToSpeech.ERROR)
+        if (result != TextToSpeech.SUCCESS) completeNetworkSynthesis(id, false)
+        else mainHandler.postDelayed(synthesisTimeout, 30_000L)
+    }
+
+    private fun validGeneratedFile(file: File): Boolean {
+        if (!file.isFile || file.length() <= 44L || file.length() > MAX_RECORDING_BYTES) return false
+        return runCatching {
+            java.io.RandomAccessFile(file, "r").use { input ->
+                input.readInt() == 0x52494646 && run {
+                    input.seek(8)
+                    input.readInt() == 0x57415645
+                }
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun handleUtterance(id: String?, success: Boolean) {
+        if (id != null && id == networkSynthesis?.id) completeNetworkSynthesis(id, success)
+        else finishTtsUtterance(id, success)
+    }
+
+    private fun completeNetworkSynthesis(id: String, success: Boolean) {
+        val pending = networkSynthesis?.takeIf { it.id == id } ?: return
+        networkSynthesis = null
+        mainHandler.removeCallbacks(synthesisTimeout)
+        if (!success) runCatching { tts?.stop() }
+        if (pending.destination.exists() && !validGeneratedFile(pending.destination)) pending.destination.delete()
+        val saved = success && validGeneratedFile(pending.partial) &&
+            (validGeneratedFile(pending.destination) || pending.partial.renameTo(pending.destination))
+        pending.partial.delete()
+        tts?.let { selectLocalVoice(it) }
+        if (saved) {
+            trimGeneratedCache(pending.destination)
+            _narrationStatus.value = "تم حفظ الصوت الآلي للاستماع دون إنترنت"
+            playSource(pending.destination.absolutePath, pending.rate, pending.repetitions, pending.completion)
+        } else {
+            fallbackNarration(pending.text, pending.repetitions, pending.rate, pending.completion)
+        }
+    }
+
+    private fun trimGeneratedCache(keep: File) {
+        val files = syntheticDirectory.listFiles()?.filter { it.extension == "wav" }
+            ?.sortedBy { it.lastModified() }.orEmpty()
+        var bytes = files.sumOf { it.length() }
+        for (file in files) {
+            if (bytes <= 64L * 1024 * 1024) break
+            if (file != keep) {
+                val size = file.length()
+                if (file.delete()) bytes -= size
+            }
+        }
+    }
+
+    private fun fallbackNarration(text: String, times: Int, rate: Float, completion: (() -> Unit)?) {
+        _narrationStatus.value = "الصوت الشبكي غير متاح؛ محاولة النطق المحلي"
+        playLoop(text, times, rate, completion)
     }
 
     /** Plays a verified HTTPS recording; downloaded copies are preferred when present. */
@@ -143,15 +261,18 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
             return
         }
 
+        _narrationStatus.value = null
+        val cachedFile = cacheFileFor(url).takeIf { it.isFile && it.length() > 0L }
+        playSource(cachedFile?.absolutePath ?: url.trim(), speed, repetitions, onCompletion)
+    }
+
+    private fun playSource(source: String, speed: Float, repetitions: Int, onCompletion: (() -> Unit)?) {
         stop()
         _error.value = null
-        _isPlaying.value = true // preparing is stoppable
+        _isPlaying.value = true
         val generation = mediaGeneration
         recordingRepeatsRemaining = repetitions.coerceIn(1, MAX_REPETITIONS)
         recordingCompletion = onCompletion
-
-        val cachedFile = cacheFileFor(url).takeIf { it.isFile && it.length() > 0L }
-        val source = cachedFile?.absolutePath ?: url.trim()
         val player = MediaPlayer()
         mediaPlayer = player
 
@@ -305,6 +426,11 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
                 return@suspendCancellableCoroutine
             }
 
+            val engine = tts
+            if (engine == null || !selectLocalVoice(engine)) {
+                continuation.resume(false) { _, _, _ -> }
+                return@suspendCancellableCoroutine
+            }
             setSpeechRate(rate)
             val id = UUID.randomUUID().toString()
             continuations[id] = continuation
@@ -343,6 +469,11 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
 
         stop()
         _error.value = null
+        val engine = tts
+        if (engine == null || !selectLocalVoice(engine)) {
+            _error.value = "لا يوجد صوت عربي محلي. ثبّت صوتاً عربياً أو فعّل الصوت عبر الإنترنت."
+            return
+        }
         setSpeechRate(rate)
         val count = times.coerceIn(1, MAX_REPETITIONS)
         ttsRemaining.set(count)
@@ -387,6 +518,14 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
 
     fun stop() {
         mediaGeneration++
+        mainHandler.removeCallbacks(synthesisTimeout)
+        val pending = networkSynthesis
+        networkSynthesis = null
+        if (pending != null) {
+            runCatching { tts?.stop() }
+            pending.partial.delete()
+            tts?.let { selectLocalVoice(it) }
+        }
         val player = mediaPlayer
         mediaPlayer = null
         if (player != null) {
@@ -418,17 +557,7 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
         _voiceName.value = null
     }
 
-    private fun cleanForSpeech(text: String): String =
-        text
-            .replace("ﷺ", "صلى الله عليه وسلم")
-            .replace("۝", ". ")
-            .replace(Regex("[\\u06D6-\\u06ED]"), "")
-            .replace("ـ", "")
-            .replace(Regex("[\\u200B-\\u200F\\u202A-\\u202E]"), "")
-            .replace("…", "... ")
-            .replace(Regex("[،؛]"), "$0 ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
+    private fun cleanForSpeech(text: String): String = NarrationText.prepare(text)
 
     private companion object {
         const val TAG = "AudioPlayer"

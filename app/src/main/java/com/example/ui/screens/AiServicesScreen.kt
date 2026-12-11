@@ -38,7 +38,8 @@ import com.example.ui.ChatMessage
 @Composable
 fun AiServicesScreen(
     viewModel: AppViewModel,
-    onNavigateBack: (() -> Unit)? = null
+    onNavigateBack: (() -> Unit)? = null,
+    onOpenRoute: (String) -> Unit
 ) {
     val messages by viewModel.chatMessages.collectAsState()
     val isLoadingAi by viewModel.isLoadingAi.collectAsState()
@@ -47,13 +48,42 @@ fun AiServicesScreen(
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val savedAiAzkar by viewModel.savedAiAzkar.collectAsStateWithLifecycle()
     val audioSpeed by viewModel.audioSpeed.collectAsStateWithLifecycle()
+    val onlineNarration by viewModel.onlineNarration.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val audioPlayer = remember(context.applicationContext) { AudioPlayer(context.applicationContext) }
     val isAudioPlaying by audioPlayer.isPlaying.collectAsStateWithLifecycle()
     val audioError by audioPlayer.error.collectAsStateWithLifecycle()
+    val narrationStatus by audioPlayer.narrationStatus.collectAsStateWithLifecycle()
 
     DisposableEffect(audioPlayer) {
         onDispose { audioPlayer.shutdown() }
+    }
+
+    fun submit(text: String) {
+        val command = com.example.ui.AssistantCommand.parse(text)
+        if (command == null) { viewModel.sendChatMessage(text); return }
+        val result = runCatching {
+            when (command) {
+                is com.example.ui.AssistantCommand.Open -> {
+                    onOpenRoute(command.route)
+                    "تم فتح القسم المطلوب."
+                }
+                is com.example.ui.AssistantCommand.Read -> {
+                    onOpenRoute("azkar/${command.category}?play=true")
+                    "تم فتح الأذكار وطلب تشغيل الصوت."
+                }
+                com.example.ui.AssistantCommand.Connectivity, com.example.ui.AssistantCommand.Wifi -> {
+                    val wifi = command == com.example.ui.AssistantCommand.Wifi
+                    val action = if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        if (wifi) android.provider.Settings.Panel.ACTION_WIFI else android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY
+                    } else android.provider.Settings.ACTION_WIRELESS_SETTINGS
+                    context.startActivity(android.content.Intent(action))
+                    "فتحت لوحة الاتصال؛ يمكنك تفعيل الاتصال من لوحة النظام مباشرة."
+                }
+                com.example.ui.AssistantCommand.Help -> "الأوامر المدعومة: شغّل الاتصال، شغّل أذكار الصباح، افتح المسبحة، افتح الإعدادات، افتح الخطة."
+            }
+        }.getOrElse { "تعذر تنفيذ الأمر على هذا الجهاز." }
+        viewModel.reportCommand(text, result)
     }
 
     var inputText by remember { mutableStateOf("") }
@@ -130,7 +160,7 @@ fun AiServicesScreen(
                             value = inputText,
                             onValueChange = { inputText = it.take(500) },
                             modifier = Modifier.weight(1f),
-                            placeholder = { Text("اسأل عن ذكر أو صف شعورك...") },
+                            placeholder = { Text("اسأل أو اطلب إجراءً...") },
                             maxLines = 3,
                             shape = RoundedCornerShape(20.dp)
                         )
@@ -144,7 +174,7 @@ fun AiServicesScreen(
                                 onClick = {
                                     val t = inputText.trim()
                                     if (t.isNotEmpty()) {
-                                        viewModel.sendChatMessage(t)
+                                        submit(t)
                                         inputText = ""
                                     }
                                 },
@@ -174,6 +204,7 @@ fun AiServicesScreen(
             contentPadding = PaddingValues(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            narrationStatus?.let { status -> item { Text(status, style = MaterialTheme.typography.bodySmall) } }
             audioError?.let { error ->
                 item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
@@ -187,7 +218,7 @@ fun AiServicesScreen(
                         if (isAudioPlaying) {
                             audioPlayer.stop()
                         } else {
-                            audioPlayer.playLoop(extractDuaForSpeech(message.text), 1, rate = audioSpeed)
+                            audioPlayer.playNarration(extractDuaForSpeech(message.text), 1, audioSpeed, onlineNarration)
                         }
                     }
                 )
@@ -210,7 +241,15 @@ fun AiServicesScreen(
                     }
                 }
             } else if (messages.size <= 1 && !isLoadingAi) {
-                item { MoodChips(onPick = { viewModel.sendChatMessage(it) }) }
+                item {
+                    Text("أوامر سريعة", style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                        listOf("شغّل الاتصال", "شغّل أذكار الصباح", "افتح المسبحة").forEach { command ->
+                            TextButton(onClick = { submit(command) }) { Text(command) }
+                        }
+                    }
+                    MoodChips(onPick = { submit(it) })
+                }
             }
         }
     }

@@ -13,3 +13,9 @@ Purpose: improve intelligibility and naturalness without a paid dependency or ex
 Do not treat synthetic narration as Qur'an recitation. For verses and adhkar prefer independently checked human recordings with explicit redistribution rights; preserve text, tashkeel, source and repeat count. AI voices can make pronunciation errors. Test the same vocalized Arabic sample on the target device before choosing a neural engine.
 
 Acceptance checks: pronunciation of ع/ح/ق, short vowels, shadda, pause placement; startup time, memory, offline playback, stop/repeat, source attribution. Do not publish generated religious readings without human review. Keep the existing Android offline voice as fallback.
+
+## Online narration and saved audio
+- The Android setting is opt-in. The selected text is sent to the installed speech engine only when online narration is enabled and a user plays it.
+- Select an Arabic network voice using Android's supported Voice API; synthesize a complete WAV to a temporary file, validate it, and move it into a private, non-backed-up bounded cache. Subsequent plays use the saved WAV. On failure or unavailable internet, use only an installed offline Arabic voice.
+- The [Nabra MSA public demo](https://huggingface.co/spaces/oddadmix/Nabra-82M-Demo) is linked for listening and comparison. It is not a production API and is not the Android network voice. A dedicated Nabra model integration needs its own tested Arabic G2P pipeline and inference runtime/hosting.
+- Human recordings remain first choice when available. No claimed perfect pronunciation or theological review of synthetic audio.

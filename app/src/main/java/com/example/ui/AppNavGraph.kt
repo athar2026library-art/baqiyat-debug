@@ -23,6 +23,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -167,7 +169,9 @@ fun AppNavGraph(
                 )
             }
 
-            composable("azkar/{category}") { backStackEntry ->
+            composable("azkar/{category}?play={play}", arguments = listOf(
+                navArgument("play") { type = NavType.BoolType; defaultValue = false }
+            )) { backStackEntry ->
                 val category = backStackEntry.arguments?.getString("category") ?: "sabah"
                 if (category == "hisn") {
                     HisnBookScreen(
@@ -178,6 +182,7 @@ fun AppNavGraph(
                     AzkarScreen(
                         category = category,
                         viewModel = viewModel,
+                        playOnOpen = backStackEntry.arguments?.getBoolean("play") == true,
                         onNavigateBack = { navController.popBackStack() }
                     )
                 }
@@ -192,7 +197,8 @@ fun AppNavGraph(
             }
 
             composable("ai_services") {
-                AiServicesScreen(viewModel = viewModel, onNavigateBack = { navController.popBackStack() })
+                AiServicesScreen(viewModel = viewModel, onNavigateBack = { navController.popBackStack() },
+                    onOpenRoute = { route -> navController.navigate(route) { launchSingleTop = true } })
             }
         }
     }

@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
                             lifecycleScope.launch { settingsRepository.setOnboardingComplete() }
                             if (android.os.Build.VERSION.SDK_INT >= 33 &&
                                 androidx.core.content.ContextCompat.checkSelfPermission(
-                                    this, android.Manifest.permission.POST_NOTIFICATIONS
+                                    this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS
                                 ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                                 requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                             }
