@@ -2,4 +2,5 @@
 <full-backup-content>
     <!-- استبعد قاعدة Room من Auto Backup لتجنب التعارض مع مزامنة Firebase -->
     <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="rain_alerts.xml" />
 </full-backup-content>

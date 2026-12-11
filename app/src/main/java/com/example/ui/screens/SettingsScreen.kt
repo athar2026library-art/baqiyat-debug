@@ -48,7 +48,6 @@ fun SettingsScreen(
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
     val autoPlayEnabled by viewModel.autoPlayEnabled.collectAsStateWithLifecycle()
     val audioSpeed by viewModel.audioSpeed.collectAsStateWithLifecycle()
-    val reciterId by viewModel.reciterId.collectAsStateWithLifecycle()
     val remindSabah by viewModel.remindSabah.collectAsStateWithLifecycle()
     val remindMasaa by viewModel.remindMasaa.collectAsStateWithLifecycle()
     val remindSleep by viewModel.remindSleep.collectAsStateWithLifecycle()
@@ -265,6 +264,7 @@ fun SettingsScreen(
                             options = listOf("17:00", "18:00", "19:00", "20:00")
                         ) { viewModel.setReminderTime("masaa", it) }
 
+                        if (com.example.data.RecordedAzkar.forCategory("sleep").isNotEmpty()) {
                         SettingDivider()
                         SettingSwitchRow("قبل النوم", remindSleep) {
                             viewModel.setReminderEnabled("sleep", it)
@@ -274,6 +274,8 @@ fun SettingsScreen(
                             selected = reminderSleepTime,
                             options = listOf("21:00", "22:00", "23:00")
                         ) { viewModel.setReminderTime("sleep", it) }
+
+                        }
 
                         SettingDivider()
                         SettingSwitchRow("تذكير يوم الجمعة", remindFriday) {
@@ -285,6 +287,8 @@ fun SettingsScreen(
                             options = listOf("09:00", "12:00", "15:00")
                         ) { viewModel.setReminderTime("friday", it) }
                     }
+                    SettingDivider()
+                    RainSettings(notificationsEnabled)
                 }
             }
 
@@ -303,34 +307,9 @@ fun SettingsScreen(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("القارئ المفضل", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    listOf(
-                        "mishary" to "مشاري العفاسي",
-                        "abdulbasit" to "عبد الباسط",
-                        "maher" to "ماهر المعيقلي",
-                        "yasser" to "ياسر الدوسري"
-                    ).chunked(2).forEach { options ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            options.forEach { (id, label) ->
-                                FilterChip(
-                                    selected = reciterId == id,
-                                    onClick = { viewModel.setReciterId(id) },
-                                    label = { Text(label) }
-                                )
-                            }
-                        }
-                    }
-
-                    SettingDivider()
-                    Text("راوٍ رجالي بالفصحى — تسجيلات محفوظة داخل التطبيق", style = MaterialTheme.typography.bodyMedium)
+                    Text("التسجيلات البشرية المعتمدة", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("تُشغّل الأذكار بالصوت المطابق المحفوظ داخل التطبيق دون إنترنت.", style = MaterialTheme.typography.bodyMedium)
                     NarratorPreview(audioSpeed)
-                    TextButton(onClick = {
-                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://huggingface.co/oddadmix/tiny-voca-arabic-v2.1/resolve/main/samples/sm3-0.wav"))) }
-                    }) { Text("استمع إلى عينة صوت الرجل (sm3)") }
                     SettingDivider()
                     Text("سرعة التشغيل", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Row(
@@ -346,7 +325,7 @@ fun SettingsScreen(
                         }
                     }
                     Text(
-                        "اختيار القارئ يؤثر فقط عند توفر تسجيل باسمه. معظم الأذكار المحلية تستخدم نطق الهاتف الآلي؛ لا يُعدّ تلاوة بشرية وقد يخطئ في التشكيل.",
+                        "لا يعرض التطبيق ذكرًا في مكتبته إلا إذا توفّر له تسجيل بشري مطابق.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 18.sp
@@ -595,8 +574,8 @@ private fun SettingSwitchRow(
 private fun NarratorPreview(rate: Float) {
     val context = LocalContext.current
     var showPreview by remember { mutableStateOf(false) }
-    Text("صوت الراوي الآلي", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-    Text("جرّب الصوت العربي المثبّت على هاتفك. هذا نطق آلي وليس تسجيلاً لقارئ.",
+    Text("معاينة تسجيل بشري", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    Text("استمع إلى أحد التسجيلات المعتمدة المحفوظة في التطبيق.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (!showPreview) {
         OutlinedButton(onClick = { showPreview = true }, modifier = Modifier.fillMaxWidth()) {
@@ -604,7 +583,8 @@ private fun NarratorPreview(rate: Float) {
         }
     } else {
         val player = remember(context.applicationContext) { com.example.ui.AudioPlayer(context.applicationContext) }
-        val ready = remember(player) { player.hasBundledNarration(com.example.ui.NarrationText.PREVIEW) }
+        val sample = remember { com.example.data.RecordedAzkar.all().firstOrNull()?.text }
+        val ready = remember(player, sample) { sample?.let { player.hasHumanNarration(it) } == true }
         val playing by player.isPlaying.collectAsStateWithLifecycle()
         val error by player.error.collectAsStateWithLifecycle()
         val narrationStatus by player.narrationStatus.collectAsStateWithLifecycle()
@@ -612,7 +592,7 @@ private fun NarratorPreview(rate: Float) {
         OutlinedButton(
             onClick = {
                 if (playing) player.stop()
-                else player.playFixedNarration(com.example.ui.NarrationText.PREVIEW, 1, rate)
+                else sample?.let { player.playHumanNarration(it, 1, rate) }
             },
             enabled = ready,
             modifier = Modifier.fillMaxWidth()

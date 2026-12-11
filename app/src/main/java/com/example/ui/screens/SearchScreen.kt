@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AzkarData
+import com.example.data.RecordedAzkar
 import com.example.data.Zekr
 import com.example.ui.AppViewModel
 
@@ -26,7 +27,7 @@ fun SearchScreen(
     onOpenCategory: (String) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val results = remember(query) { AzkarData.search(query) }
+    val results = remember(query) { RecordedAzkar.search(query) }
 
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,

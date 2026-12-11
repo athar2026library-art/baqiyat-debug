@@ -25,6 +25,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     private val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
     private val HIDE_VIRTUES = booleanPreferencesKey("hide_virtues")
     private val HIDE_SOURCES = booleanPreferencesKey("hide_sources")
+    private val LAST_READ_CATALOG = stringPreferencesKey("last_read_catalog")
     private val LAST_READ_CATEGORY = stringPreferencesKey("last_read_category")
     private val LAST_READ_INDEX = intPreferencesKey("last_read_index")
     private val LAST_READ_REMAINING = intPreferencesKey("last_read_remaining")
@@ -86,12 +87,13 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[MY_AZKAR].orEmpty().toList().sorted()
     }
 
-    val lastReadCategoryFlow: Flow<String> = dataStore.data.map { it[LAST_READ_CATEGORY] ?: "" }
+    val lastReadCategoryFlow: Flow<String> = dataStore.data.map { if (it[LAST_READ_CATALOG] == RecordedAzkar.revision) it[LAST_READ_CATEGORY] ?: "" else "" }
     val lastReadIndexFlow: Flow<Int> = dataStore.data.map { it[LAST_READ_INDEX] ?: 0 }
     val lastReadRemainingFlow: Flow<Int> = dataStore.data.map { it[LAST_READ_REMAINING] ?: 0 }
 
     suspend fun saveLastReadState(category: String, index: Int, remaining: Int) {
         dataStore.edit {
+            it[LAST_READ_CATALOG] = RecordedAzkar.revision
             it[LAST_READ_CATEGORY] = category
             it[LAST_READ_INDEX] = index
             it[LAST_READ_REMAINING] = remaining

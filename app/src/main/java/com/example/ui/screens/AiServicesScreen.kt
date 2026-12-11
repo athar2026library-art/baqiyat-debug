@@ -217,7 +217,7 @@ fun AiServicesScreen(
                         if (isAudioPlaying) {
                             audioPlayer.stop()
                         } else {
-                            audioPlayer.playFixedNarration(extractDuaForSpeech(message.text), 1, audioSpeed)
+                            audioPlayer.playHumanNarration(extractDuaForSpeech(message.text), 1, audioSpeed)
                         }
                     }
                 )

@@ -171,6 +171,18 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
     fun hasBundledNarration(text: String): Boolean =
         runCatching { appContext.assets.openFd(bundledPath(text)).use { it.length > 0 } }.getOrDefault(false)
 
+    /** The public catalog never falls back to synthetic or unrelated chapter audio. */
+    fun playHumanNarration(text: String, times: Int, rate: Float, onCompletion: (() -> Unit)? = null) {
+        if (!hasHumanNarration(text)) {
+            stop()
+            _narrationStatus.value = null
+            _error.value = "لا يوجد تسجيل بشري معتمد لهذا النص."
+            return
+        }
+        playSource(humanPath(text), rate, times, onCompletion, bundled = true)
+        _narrationStatus.value = "${humanNarratorName(text) ?: "تسجيل بشري"} — تسجيل محفوظ"
+    }
+
     /** Religious content must not silently fall back to an arbitrary device voice. */
     fun playFixedNarration(text: String, times: Int, rate: Float, onCompletion: (() -> Unit)? = null) {
         if (hasHumanNarration(text)) {

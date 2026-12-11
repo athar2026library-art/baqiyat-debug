@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,10 +34,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.HisnAlMuslimData
+import com.example.data.RecordedAzkar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,11 +46,11 @@ fun HisnBookScreen(
     onOpenChapter: (String) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val context = LocalContext.current
+    val available = remember { HisnAlMuslimData.chapters.filter { RecordedAzkar.forCategory(it.id).isNotEmpty() } }
     val chapters = remember(query) {
         val q = query.trim()
-        if (q.isEmpty()) HisnAlMuslimData.chapters
-        else HisnAlMuslimData.chapters.filter { it.title.contains(q, ignoreCase = true) }
+        if (q.isEmpty()) available
+        else available.filter { it.title.contains(q, ignoreCase = true) }
     }
 
     Scaffold(
@@ -64,7 +61,7 @@ fun HisnBookScreen(
                     Column {
                         Text(HisnAlMuslimData.bookTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "${HisnAlMuslimData.chapterCount} فصلًا · ${HisnAlMuslimData.dhikrCount} ذكرًا",
+                            "${available.size} فصلًا · ${available.sumOf { RecordedAzkar.forCategory(it.id).size }} ذكرًا",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -124,20 +121,12 @@ fun HisnBookScreen(
                                 )
                                 Spacer(Modifier.height(3.dp))
                                 Text(
-                                    "${chapter.items.size} أذكار",
+                                    "${RecordedAzkar.forCategory(chapter.id).size} أذكار",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            if (!chapter.audioUrl.isNullOrBlank()) {
-                                IconButton(onClick = {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(chapter.audioUrl)))
-                                    }
-                                }) {
-                                    Icon(Icons.Default.VolumeUp, contentDescription = "استماع لتسجيل الفصل")
-                                }
-                            }
+
                         }
                     }
                 }

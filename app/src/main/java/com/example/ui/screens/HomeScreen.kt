@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AzkarData
+import com.example.data.RecordedAzkar
 import com.example.ui.AppViewModel
 import com.example.ui.categoryIcon
 import com.example.ui.components.BaqiyatButton
@@ -69,7 +70,7 @@ fun HomeScreen(
     val recentProgress by viewModel.recentProgress.collectAsStateWithLifecycle()
     val todayProgress by viewModel.todayProgress.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
-    val categorySize = AzkarData.forCategory(lastReadCategory).size.coerceAtLeast(1)
+    val categorySize = RecordedAzkar.forCategory(lastReadCategory).size
     val isWirdActive = lastReadCategory.isNotEmpty() && lastReadIndex < categorySize
     val gregorian = remember {
         SimpleDateFormat("EEEE، d MMMM", Locale.forLanguageTag("ar")).format(Date())

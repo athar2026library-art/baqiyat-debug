@@ -18,6 +18,7 @@ import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.baqiyat.azkar.R
 import com.example.data.SettingsRepository
+import com.example.data.RecordedAzkar
 import com.example.data.dataStore
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
@@ -73,7 +74,7 @@ class NotificationWorker(
                 body = "تذكّر الإكثار من الصلاة على النبي ﷺ يوم الجمعة.",
                 notificationId = 1004
             )
-        )
+        ).filter { it.category == "friday" || RecordedAzkar.forCategory(it.category).isNotEmpty() }
 
         // Schedule the next wall-clock reminder independently of the 15-minute fallback worker.
         ReminderScheduler.schedule(applicationContext, if (enabled) reminders.filter { it.enabled }

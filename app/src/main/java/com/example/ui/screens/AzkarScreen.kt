@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AzkarData
+import com.example.data.RecordedAzkar
 import com.example.data.CategoryDefaults
 import com.example.data.CustomWirds
 import com.example.data.HisnAlMuslimData
@@ -73,10 +74,10 @@ fun AzkarScreen(
     val customWird = if (isCustomWird) customWirds.firstOrNull { "wird_${it.id}" == category } else null
     val fallbackAzkar = remember(category, customWirds, favorites) {
         when {
-            category == "favorites" -> AzkarData.byIds(favorites)
+            category == "favorites" -> RecordedAzkar.byIds(favorites)
             isCustomWird -> customWirds.firstOrNull { "wird_${it.id}" == category }
-                ?.let { CustomWirds.resolve(it, AzkarData.all()) }.orEmpty()
-            else -> AzkarData.builtInOrEmpty(category)
+                ?.let { CustomWirds.resolve(it, RecordedAzkar.all()) }.orEmpty()
+            else -> RecordedAzkar.forCategory(category)
         }
     }
     // The Android app reads only bundled data. Updates arrive with a new APK.
@@ -101,14 +102,11 @@ fun AzkarScreen(
     val autoPlayEnabled by viewModel.autoPlayEnabled.collectAsStateWithLifecycle()
     val audioSpeed by viewModel.audioSpeed.collectAsStateWithLifecycle()
     var commandAutoPlay by remember(category, playOnOpen) { mutableStateOf(playOnOpen) }
-    val reciterId by viewModel.reciterId.collectAsStateWithLifecycle()
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var countRemaining by remember { mutableIntStateOf(1) }
     var isInitialized by remember { mutableStateOf(false) }
     var showBottomSheet by remember { mutableStateOf(false) }
-    var isDownloadingAudio by remember { mutableStateOf(false) }
-    var audioStatus by remember { mutableStateOf("") }
 
     val motionEnabled = rememberMotionEnabled()
     val context = LocalContext.current
@@ -252,12 +250,6 @@ fun AzkarScreen(
 
     val currentZekr = azkarList[currentIndex]
     val humanNarratorName = remember(currentZekr.text) { audioPlayer.humanNarratorName(currentZekr.text) }
-    val hasHumanNarration = humanNarratorName != null
-    val selectedAudioUrl = if (hasHumanNarration) null else currentZekr.audioUrlsByReciter[reciterId] ?: currentZekr.audioUrl
-    val hasBundledNarration = remember(currentZekr.text) { audioPlayer.hasBundledNarration(currentZekr.text) }
-    val chapterAudioUrl = remember(currentZekr.category) {
-        HisnAlMuslimData.chapterFor(currentZekr.category)?.audioUrl
-    }
     val playCurrentZekr: (Int, Boolean) -> Unit = { repetitions, autoAdvance ->
         val itemIndex = currentIndex
         val onComplete: (() -> Unit)? = if (autoAdvance) {
@@ -269,21 +261,7 @@ fun AzkarScreen(
             }
         } else null
 
-        if (!selectedAudioUrl.isNullOrBlank() && selectedAudioUrl.startsWith("https://")) {
-            audioPlayer.playRecording(
-                url = selectedAudioUrl,
-                speed = audioSpeed,
-                repetitions = repetitions,
-                onCompletion = onComplete
-            )
-        } else {
-            audioPlayer.playFixedNarration(
-                text = currentZekr.text,
-                times = repetitions,
-                rate = audioSpeed,
-                onCompletion = onComplete
-            )
-        }
+        audioPlayer.playHumanNarration(currentZekr.text, repetitions, audioSpeed, onComplete)
     }
     val completedItems = currentIndex +
         ((currentZekr.repeatCount - countRemaining).toFloat() / currentZekr.repeatCount.coerceAtLeast(1))
@@ -399,117 +377,14 @@ fun AzkarScreen(
                     playbackError?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
-                    if (selectedAudioUrl.isNullOrBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            if (hasHumanNarration) "${humanNarratorName} — تسجيل بشري يعمل دون الإنترنت."
-                            else if (hasBundledNarration) "تسجيل رجالي مولّد مسبقًا، يعمل دون الإنترنت."
-                            else "التسجيل الرجالي لهذا الذكر قيد المراجعة. يمكنك تشغيل تسجيل الفصل إن توفر.",
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (!chapterAudioUrl.isNullOrBlank()) {
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    if (isPlaying) audioPlayer.stop()
-                                    else audioPlayer.playRecording(chapterAudioUrl, speed = audioSpeed)
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(
-                                    if (isPlaying) Icons.Default.Stop else Icons.Default.VolumeUp,
-                                    contentDescription = null
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(if (isPlaying) "إيقاف الصوت" else "استماع لتسجيل الفصل كاملًا")
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    if (!isDownloadingAudio) {
-                                        coroutineScope.launch {
-                                            isDownloadingAudio = true
-                                            val downloaded = audioPlayer.downloadRecording(chapterAudioUrl)
-                                            isDownloadingAudio = false
-                                            audioStatus = if (downloaded) {
-                                                "تم حفظ تسجيل الفصل للاستماع دون إنترنت."
-                                            } else {
-                                                "تعذر تنزيل تسجيل الفصل؛ تحقق من الرابط والاتصال."
-                                            }
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !isDownloadingAudio
-                            ) {
-                                Text(
-                                    if (audioPlayer.hasCachedRecording(chapterAudioUrl)) {
-                                        "تسجيل الفصل محفوظ دون إنترنت"
-                                    } else if (isDownloadingAudio) {
-                                        "جارٍ تنزيل تسجيل الفصل..."
-                                    } else {
-                                        "تنزيل تسجيل الفصل"
-                                    }
-                                )
-                            }
-                            if (audioStatus.isNotBlank()) {
-                                Text(
-                                    audioStatus,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                    if (!selectedAudioUrl.isNullOrBlank() && selectedAudioUrl.startsWith("https://")) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                if (!isDownloadingAudio) {
-                                    coroutineScope.launch {
-                                        isDownloadingAudio = true
-                                        val downloaded = audioPlayer.downloadRecording(selectedAudioUrl)
-                                        isDownloadingAudio = false
-                                        audioStatus = if (downloaded) {
-                                            "تم حفظ الصوت على الجهاز للاستماع دون إنترنت."
-                                        } else {
-                                            "تعذر تنزيل التسجيل. تحقق من الرابط والاتصال بالإنترنت."
-                                        }
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !isDownloadingAudio
-                        ) {
-                            if (isDownloadingAudio) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (audioPlayer.hasCachedRecording(selectedAudioUrl)) {
-                                    "الصوت محفوظ دون إنترنت"
-                                } else {
-                                    "تنزيل صوت القارئ"
-                                }
-                            )
-                        }
-                        if (audioStatus.isNotBlank()) {
-                            Text(
-                                audioStatus,
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.Center,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    Text(
+                        if (humanNarratorName != null) "$humanNarratorName — تسجيل بشري يعمل دون الإنترنت."
+                        else "تعذّر فتح التسجيل المعتمد.",
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),

@@ -9,6 +9,16 @@
     "transcript": "اللهم بك أمسينا وبك أصبحنا وبك نحيا وبك نموت وإليك المصير.",
     "verification": "automated_exact"
   },
+  "20878524a89661a7caacbcd9fb2688d0604c8c1e843c77d91181756902ede798": {
+    "audio_sha256": "3188a2c777544a75e858d732182bb75ee5c9ac75e11f31d631a5c02cf56c0bba",
+    "reciter": "قارئ من التسجيلات المقدمة",
+    "redistribution_permission": "Confirmed by project owner in conversation on 2026-12-11 for the supplied recordings",
+    "reviewed_text_sha256": "20878524a89661a7caacbcd9fb2688d0604c8c1e843c77d91181756902ede798",
+    "reviewer": "Automated exact-transcript comparison of the isolated recording; not a human pronunciation review",
+    "source": "29598.mp4 195.96s – 198.12s",
+    "transcript": "بسم الله",
+    "verification": "automated_exact"
+  },
   "252cd21f90b0e2f589190b7779aecaa780646633fc13d95cbb2c312a07096283": {
     "audio_sha256": "7635591a80ac8d94427dc05c179020d59663363376006e929da34599f84b01a8",
     "reciter": "أحمد النفيس",
@@ -159,6 +169,16 @@
     "transcript": "رضيت بالله ربا وبالإسلام دينا وبمحمد صلى الله عليه وسلم نبيا",
     "verification": "automated_exact"
   },
+  "cbc45bd0d201c70b96232578070f5598298aad49ad2df3db2b4e99ded4978d11": {
+    "audio_sha256": "2c5910e39d8977e320a92ae3705179ea7176045dc1f8a588dc0d12f9a3173aaf",
+    "reciter": "قارئ من التسجيلات المقدمة",
+    "redistribution_permission": "Confirmed by project owner in conversation on 2026-12-11 for the supplied recordings",
+    "reviewed_text_sha256": "cbc45bd0d201c70b96232578070f5598298aad49ad2df3db2b4e99ded4978d11",
+    "reviewer": "Automated exact-transcript comparison of the isolated recording; not a human pronunciation review",
+    "source": "29598.mp4 608.72s – 631.08s",
+    "transcript": "لا إله إلا الله العظيم الحليم، لا إله إلا الله رب العرش العظيم، لا إله إلا الله رب السماوات ورب الأرض ورب العرش الكريم",
+    "verification": "automated_exact"
+  },
   "d8cce74dad7dcf94afe6e7d6d9c304ed102df70fc9554661677f286322cb0ce1": {
     "audio_sha256": "b6260f7fa94ec46bfec2cb30926de9bcc3501fb378cba0657d50ba4209f08eeb",
     "reciter": "أحمد النفيس",
@@ -187,6 +207,16 @@
     "reviewer": "Automated exact-transcript comparison of the isolated recording; not a human pronunciation review",
     "source": "29589 22:25.64 – 22:41.46",
     "transcript": "لا إله إلا الله وحده لا شريك له له الملك وله الحمد وهو على كل شيء قدير.",
+    "verification": "automated_exact"
+  },
+  "f94fc1e2870804ffdef5e9cc99ae78100693c03974c77ba8ed5a25413646742d": {
+    "audio_sha256": "3188a2c777544a75e858d732182bb75ee5c9ac75e11f31d631a5c02cf56c0bba",
+    "reciter": "قارئ من التسجيلات المقدمة",
+    "redistribution_permission": "Confirmed by project owner in conversation on 2026-12-11 for the supplied recordings",
+    "reviewed_text_sha256": "f94fc1e2870804ffdef5e9cc99ae78100693c03974c77ba8ed5a25413646742d",
+    "reviewer": "Automated exact-transcript comparison of the isolated recording; not a human pronunciation review",
+    "source": "29598.mp4 195.96s – 198.12s",
+    "transcript": "بسم الله",
     "verification": "automated_exact"
   }
 }

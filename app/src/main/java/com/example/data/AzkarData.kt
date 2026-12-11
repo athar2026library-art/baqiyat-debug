@@ -62,9 +62,9 @@ object AzkarData {
      * The old "hisn" route remains reserved for backward compatibility, but is no
      * longer shown as a separate category.
      */
-    fun forCategory(category: String): List<Zekr> {
+    fun forCategory(category: String, predicate: (Zekr) -> Boolean = { true }): List<Zekr> {
         if (category == "hisn") return emptyList()
-        if (HisnAlMuslimData.isChapterId(category)) return HisnAlMuslimData.itemsFor(category)
+        if (HisnAlMuslimData.isChapterId(category)) return HisnAlMuslimData.itemsFor(category).filter(predicate)
 
         val existing = when (category) {
             "sabah" -> morningAzkar
@@ -81,7 +81,7 @@ object AzkarData {
 
         // Normalize only for duplicate detection; preserve the original Arabic text,
         // source, repetition count and book order in the displayed data.
-        return (bookItems + existing).distinctBy { ArabicText.normalize(it.text) }
+        return (bookItems + existing).filter(predicate).distinctBy { ArabicText.normalize(it.text) }
     }
 
     private fun categoryForHisnChapter(order: Int): String = when {

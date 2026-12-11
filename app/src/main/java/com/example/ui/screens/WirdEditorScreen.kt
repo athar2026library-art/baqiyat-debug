@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ArabicText
 import com.example.data.AzkarData
+import com.example.data.RecordedAzkar
 import com.example.data.CustomWird
 import com.example.data.CustomWirds
 import com.example.ui.AppViewModel
@@ -56,7 +57,7 @@ fun WirdEditorScreen(viewModel: AppViewModel, wirdId: String?, onDone: () -> Uni
     var name by rememberSaveable(wirdId) { mutableStateOf(existing?.name.orEmpty()) }
     var selected by rememberSaveable(wirdId) { mutableStateOf(ArrayList(existing?.ids.orEmpty())) }
     var query by rememberSaveable { mutableStateOf("") }
-    val all = remember { AzkarData.all() }
+    val all = remember { RecordedAzkar.all() }
     val shown = remember(query) {
         val q = ArabicText.normalize(query)
         if (q.isEmpty()) all

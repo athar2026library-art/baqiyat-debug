@@ -8,6 +8,7 @@ import com.example.data.AiRepository
 import com.example.data.AuthRepository
 import com.example.data.AzkarCategory
 import com.example.data.CategoryDefaults
+import com.example.data.RecordedAzkar
 import com.example.data.CustomWird
 import com.example.data.FeedbackDraft
 import com.example.data.FeedbackItem
@@ -148,7 +149,7 @@ class AppViewModel(
      */
     // Core categories ship with the APK. Admin-panel edits do not mutate app content remotely.
     val categories: StateFlow<List<AzkarCategory>> =
-        MutableStateFlow(CategoryDefaults.builtIn).asStateFlow()
+        MutableStateFlow(RecordedAzkar.categories).asStateFlow()
 
     private val _statusMessage = MutableStateFlow("")
     val statusMessage: StateFlow<String> = _statusMessage.asStateFlow()

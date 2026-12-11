@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AzkarData
+import com.example.data.RecordedAzkar
 import com.example.ui.AppViewModel
 import com.example.ui.ShareHelper
 import com.example.ui.components.BaqiyatBackButton
@@ -54,7 +55,7 @@ fun FavoritesScreen(
 ) {
     val ids by viewModel.favorites.collectAsStateWithLifecycle()
     val savedAiAzkar by viewModel.savedAiAzkar.collectAsStateWithLifecycle()
-    val items = remember(ids) { AzkarData.byIds(ids) }
+    val items = remember(ids) { RecordedAzkar.byIds(ids) }
     val context = LocalContext.current
     val p = Baqiyat.colors
 

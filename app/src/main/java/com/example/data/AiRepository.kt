@@ -62,12 +62,7 @@ class AiRepository(context: Context? = null) {
     )
 
     private val corpus: List<Zekr> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        (
-            AzkarData.all() +
-                EverydayAzkarData.items +
-                TopicAzkarData.items +
-                HisnAlMuslimData.items
-            )
+        RecordedAzkar.all()
             .filter { it.text.isNotBlank() }
             .distinctBy { ArabicText.normalize(it.text) }
     }
@@ -207,8 +202,8 @@ class AiRepository(context: Context? = null) {
 
     private fun selectMatches(input: String, topic: Topic? = findTopic(ArabicText.normalize(input))): List<Zekr> {
         if (topic != null) {
-            val inTopic = corpus.filter { it.category == topic.id }.take(MAX_RESULTS)
-            if (inTopic.isNotEmpty()) return inTopic
+            val inTopic = RecordedAzkar.forCategory(topic.id).take(MAX_RESULTS)
+            return inTopic
         }
         return rankedMatches(input)
     }
