@@ -16,6 +16,7 @@ import com.example.ui.components.BaqiyatButton
 import com.example.ui.components.MihrabCard
 import com.example.ui.components.ProgressRing
 import com.example.ui.theme.ZekrTextStyle
+import com.example.ui.theme.rememberMotionEnabled
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -109,6 +110,7 @@ fun AzkarScreen(
     var isDownloadingAudio by remember { mutableStateOf(false) }
     var audioStatus by remember { mutableStateOf("") }
 
+    val motionEnabled = rememberMotionEnabled()
     val context = LocalContext.current
     val view = LocalView.current
     val audioPlayer = remember(context.applicationContext) {
@@ -572,7 +574,10 @@ fun AzkarScreen(
                 ) {
                     AnimatedContent(
                         targetState = currentZekr,
-                        transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(400)) },
+                        transitionSpec = {
+                            if (motionEnabled) fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                            else EnterTransition.None togetherWith ExitTransition.None
+                        },
                         label = "zekr_text"
                     ) { zekr ->
                         Text(

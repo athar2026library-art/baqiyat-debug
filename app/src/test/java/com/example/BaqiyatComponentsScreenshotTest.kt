@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,7 +36,8 @@ import org.robolectric.annotation.GraphicsMode
 /** لقطات مرجعية للمكوّنات في الأوضاع الأربعة (تشغيل: ./gradlew recordRoborazziDebug). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [35])
+// Isolate visual tests from the live Firebase and reminder observer started by AzkarApplication.
+@Config(application = Application::class, qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [35])
 class BaqiyatComponentsScreenshotTest {
 
     @get:Rule val composeTestRule = createComposeRule()

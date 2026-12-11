@@ -17,6 +17,9 @@ silently use another voice or relabel synthetic speech as a human recording.
 
 - Candidates are a JSON array with `text_sha256`, `start` and `end` (seconds).
 - Run `python3 scripts/human-narrator.py cut --source FILE --candidates JSON --out DRAFTS`.
+- Add `--clean` for conservative rumble/noise filtering and level normalization.
+  This is a draft-only operation; compare with the original for consonants,
+  breaths and natural decay, and keep the original if filtering damages it.
 - After checking the audio and rights, move the file to
   `app/src/main/assets/human-narrator/<text_sha256>.m4a` and record `reciter`,
   `source`, `reviewer`, `redistribution_permission`, `reviewed_text_sha256`, and

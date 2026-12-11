@@ -32,7 +32,7 @@ def validate():
     print(f"{len(actual)} human recordings approved")
 
 
-def cut(source, candidates, out):
+def cut(source, candidates, out, clean=False):
     """Cut draft clips by verified or proposed time bounds; never publishes them."""
     out.mkdir(parents=True, exist_ok=True)
     records = json.loads(candidates.read_text())
@@ -43,9 +43,15 @@ def cut(source, candidates, out):
         if key not in known or not 0 <= start < end or end - start > 240:
             raise ValueError(f"Invalid candidate {item}")
         target = out / (key + ".m4a")
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(source), "-ss", str(start),
-                        "-t", str(end-start), "-map", "0:a:0", "-vn", "-c:a", "aac",
-                        "-b:a", "96k", "-movflags", "+faststart", str(target)], check=True)
+        command = ["ffmpeg", "-v", "error", "-y", "-ss", str(start), "-i", str(source),
+                   "-t", str(end-start), "-map", "0:a:0", "-vn"]
+        if clean:
+            # Gentle rumble removal, bounded noise reduction, consistent level.
+            # No speed, pitch, silence deletion, voice cloning or word replacement.
+            command += ["-af", "highpass=f=65,afftdn=nr=5:nf=-45:tn=1,loudnorm=I=-18:TP=-1.5:LRA=11",
+                        "-ar", "44100"]
+        command += ["-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(target)]
+        subprocess.run(command, check=True)
     print(f"{len(records)} candidate cuts (not approved)")
 
 
@@ -55,8 +61,9 @@ if __name__ == "__main__":
     p.add_argument("--source", type=Path)
     p.add_argument("--candidates", type=Path)
     p.add_argument("--out", type=Path)
+    p.add_argument("--clean", action="store_true", help="Apply gentle draft audio cleanup; listen before approval")
     a = p.parse_args()
     if a.command == "validate":
         validate()
     else:
-        cut(a.source, a.candidates, a.out)
+        cut(a.source, a.candidates, a.out, clean=a.clean)

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -78,7 +79,7 @@ fun Modifier.pressScale(source: MutableInteractionSource, pressedScale: Float = 
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && motion) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
+        animationSpec = if (motion) spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium) else snap(),
         label = "pressScale"
     )
     graphicsLayer { scaleX = scale; scaleY = scale }
@@ -92,7 +93,7 @@ fun BaqiyatBackground(modifier: Modifier = Modifier, content: @Composable BoxSco
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(p.background, p.backgroundDeep)))
             .drawWithCache {
-                val tile = 76.dp.toPx()
+                val tile = 100.dp.toPx()
                 val r = tile * 0.30f
                 val d = r * 1.4142f
                 val path = Path()
@@ -118,7 +119,7 @@ fun BaqiyatBackground(modifier: Modifier = Modifier, content: @Composable BoxSco
                 val glowRadius = size.width * 0.95f
                 val glow = Brush.radialGradient(listOf(p.glow, Color.Transparent), center = center, radius = glowRadius)
                 val stroke = Stroke(width = 1.dp.toPx())
-                val patternColor = p.accent.copy(alpha = if (p.isLight) 0.07f else 0.05f)
+                val patternColor = p.accent.copy(alpha = if (p.isLight) 0.035f else 0.025f)
                 onDrawBehind {
                     drawCircle(brush = glow, radius = glowRadius, center = center)
                     drawPath(path, color = patternColor, style = stroke)
@@ -183,11 +184,13 @@ fun MihrabCard(
             .border(1.5.dp, Brush.verticalGradient(listOf(p.accent, p.accent.copy(alpha = 0.35f))), shape)
             .drawBehind {
                 val inset = 14.dp.toPx()
-                val inner = MihrabShape(20f).createOutline(
-                    Size(size.width - inset * 2, size.height - inset * 2), layoutDirection, this
-                )
-                translate(inset, inset) {
-                    drawOutline(inner, color = p.line, style = Stroke(width = 1.dp.toPx()))
+                if (size.width > inset * 2 && size.height > inset * 2) {
+                    val inner = MihrabShape(20f).createOutline(
+                        Size(size.width - inset * 2, size.height - inset * 2), layoutDirection, this
+                    )
+                    translate(inset, inset) {
+                        drawOutline(inner, color = p.line, style = Stroke(width = 1.dp.toPx()))
+                    }
                 }
             }
             .then(
@@ -298,9 +301,10 @@ fun ProgressRing(
     content: @Composable BoxScope.() -> Unit = {}
 ) {
     val p = Baqiyat.colors
+    val motion = rememberMotionEnabled()
     val animated by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(350, easing = FastOutSlowInEasing),
+        animationSpec = if (motion) tween(220, easing = FastOutSlowInEasing) else snap(),
         label = "ring"
     )
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
@@ -343,7 +347,9 @@ fun FloatingNavBar(
     modifier: Modifier = Modifier
 ) {
     val p = Baqiyat.colors
-    val barShape = RoundedCornerShape(50)
+    if (items.isEmpty()) return
+    val motion = rememberMotionEnabled()
+    val barShape = RoundedCornerShape(24.dp)
     val solid = p.glass.compositeOver(p.background)
     BoxWithConstraints(
         modifier = modifier
@@ -353,16 +359,16 @@ fun FloatingNavBar(
     ) {
         val itemWidth = (maxWidth - 12.dp) / items.size
         val indicatorX by animateDpAsState(
-            targetValue = itemWidth * selectedIndex,
-            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+            targetValue = itemWidth * selectedIndex.coerceIn(items.indices),
+            animationSpec = if (motion) tween(220, easing = FastOutSlowInEasing) else snap(),
             label = "navIndicator"
         )
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(66.dp)
+                .height(64.dp)
                 .shadow(
-                    elevation = if (p.isLight) 14.dp else 0.dp,
+                    elevation = if (p.isLight) 6.dp else 0.dp,
                     shape = barShape,
                     ambientColor = p.primary.copy(alpha = 0.2f),
                     spotColor = p.primary.copy(alpha = 0.25f)
@@ -383,7 +389,7 @@ fun FloatingNavBar(
             Row(Modifier.fillMaxSize()) {
                 items.forEachIndexed { index, item ->
                     val selected = index == selectedIndex
-                    val tint by animateColorAsState(if (selected) p.onButton else p.muted, label = "navTint")
+                    val tint by animateColorAsState(if (selected) p.onButton else p.muted, animationSpec = if (motion) tween(180) else snap(), label = "navTint")
                     Column(
                         modifier = Modifier
                             .weight(1f)
