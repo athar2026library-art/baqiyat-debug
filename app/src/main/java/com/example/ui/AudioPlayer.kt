@@ -83,7 +83,6 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
     private fun finishInitialization(status: Int) {
         if (tts == null) return
         if (status != TextToSpeech.SUCCESS) {
-            _error.value = "محرك النطق غير متاح على الجهاز."
             Log.e(TAG, "TTS initialization failed with status=$status")
             return
         }
@@ -93,7 +92,6 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
         selectArabicVoice(engine)
         if ((result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) &&
             localVoice == null && onlineVoice == null) {
-            _error.value = "ثبّت صوتاً عربياً من إعدادات النطق في الهاتف."
             Log.w(TAG, "Arabic TTS is unavailable on this device")
             return
         }
@@ -148,6 +146,23 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
             _voiceName.value = voice.locale.getDisplayName(Locale("ar")) + " — دون إنترنت"
             true
         }.getOrDefault(false)
+    }
+
+    private fun bundledPath(text: String) = "narrator/${NarrationText.bundledKey(text)}.mp3"
+
+    fun hasBundledNarration(text: String): Boolean =
+        runCatching { appContext.assets.openFd(bundledPath(text)).use { it.length > 0 } }.getOrDefault(false)
+
+    /** Religious content must not silently fall back to an arbitrary device voice. */
+    fun playFixedNarration(text: String, times: Int, rate: Float, onCompletion: (() -> Unit)? = null) {
+        if (!hasBundledNarration(text)) {
+            stop()
+            _narrationStatus.value = null
+            _error.value = "لم يعتمد التسجيل الرجالي لهذا النص بعد. استخدم التسجيل البشري إن توفر."
+            return
+        }
+        playSource(bundledPath(text), rate, times, onCompletion, bundled = true)
+        _narrationStatus.value = "راوٍ رجالي مولّد مسبقًا — محفوظ داخل التطبيق"
     }
 
     /** Opt-in network TTS rendered once to an app-private WAV; subsequent plays use that file. */
@@ -266,7 +281,7 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
         playSource(cachedFile?.absolutePath ?: url.trim(), speed, repetitions, onCompletion)
     }
 
-    private fun playSource(source: String, speed: Float, repetitions: Int, onCompletion: (() -> Unit)?) {
+    private fun playSource(source: String, speed: Float, repetitions: Int, onCompletion: (() -> Unit)?, bundled: Boolean = false) {
         stop()
         _error.value = null
         _isPlaying.value = true
@@ -283,7 +298,11 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
-            player.setDataSource(source)
+            if (bundled) {
+                appContext.assets.openFd(source).use { descriptor ->
+                    player.setDataSource(descriptor.fileDescriptor, descriptor.startOffset, descriptor.length)
+                }
+            } else player.setDataSource(source)
             player.setOnPreparedListener { prepared ->
                 if (generation != mediaGeneration || mediaPlayer !== prepared) {
                     runCatching { prepared.release() }

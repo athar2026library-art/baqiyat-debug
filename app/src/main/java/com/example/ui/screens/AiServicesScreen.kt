@@ -48,7 +48,6 @@ fun AiServicesScreen(
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val savedAiAzkar by viewModel.savedAiAzkar.collectAsStateWithLifecycle()
     val audioSpeed by viewModel.audioSpeed.collectAsStateWithLifecycle()
-    val onlineNarration by viewModel.onlineNarration.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val audioPlayer = remember(context.applicationContext) { AudioPlayer(context.applicationContext) }
     val isAudioPlaying by audioPlayer.isPlaying.collectAsStateWithLifecycle()
@@ -218,7 +217,7 @@ fun AiServicesScreen(
                         if (isAudioPlaying) {
                             audioPlayer.stop()
                         } else {
-                            audioPlayer.playNarration(extractDuaForSpeech(message.text), 1, audioSpeed, onlineNarration)
+                            audioPlayer.playFixedNarration(extractDuaForSpeech(message.text), 1, audioSpeed)
                         }
                     }
                 )

@@ -1,0 +1,91 @@
+name: Male Arabic narrator
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/narrator.yml'
+      - 'scripts/narrator.py'
+      - 'app/src/main/java/com/example/data/*AzkarData.kt'
+      - 'app/src/main/java/com/example/data/HisnAlMuslimData.kt'
+  workflow_dispatch:
+    inputs:
+      reviewed_run_id:
+        description: 'Leave blank to generate drafts; otherwise enter successful draft run ID'
+        type: string
+        required: false
+      reviewed_hashes:
+        description: 'JSON map of reviewed text SHA256 to its audio SHA256 (only after listening)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: baqiyat-narrator-main
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    if: github.event_name == 'push' || inputs.reviewed_run_id == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install public model dependencies
+        run: |
+          python -m pip install 'onnxruntime>=1.20,<2' 'numpy<3' 'huggingface_hub>=0.26,<2' tqdm
+          ffmpeg -version
+      - name: Generate male voice drafts
+        run: python scripts/narrator.py generate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: male-narrator-review
+          path: narrator-drafts/
+          if-no-files-found: warn
+          retention-days: 30
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.reviewed_run_id != '' && inputs.reviewed_hashes != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: male-narrator-review
+          path: narrator-drafts
+          run-id: ${{ inputs.reviewed_run_id }}
+          github-token: ${{ github.token }}
+      - name: Import explicitly reviewed files
+        env:
+          REVIEWED_HASHES: ${{ inputs.reviewed_hashes }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          p = Path("scripts/narrator-approved.json")
+          old = json.loads(p.read_text())
+          new = json.loads(os.environ["REVIEWED_HASHES"])
+          assert isinstance(new, dict) and new
+          assert all(re.fullmatch(r"[a-f0-9]{64}", k) and re.fullmatch(r"[a-f0-9]{64}", v) for k,v in new.items())
+          p.write_text(json.dumps({**old, **new}, indent=2, sort_keys=True) + "\n")
+          PY
+          python scripts/narrator.py publish
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/narrator-approved.json app/src/main/assets/narrator/
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Bundle reviewed male Arabic narrator recordings"
+          git push origin HEAD:main

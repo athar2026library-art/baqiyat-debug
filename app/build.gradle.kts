@@ -70,7 +70,7 @@ android {
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   sourceSets.getByName("main").assets.srcDir(layout.projectDirectory.dir("local-ai-model"))
-  androidResources { noCompress += "litertlm" }
+  androidResources { noCompress += listOf("litertlm", "mp3") }
 
   dependenciesInfo {
     includeInApk = false

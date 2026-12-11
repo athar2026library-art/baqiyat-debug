@@ -48,7 +48,6 @@ fun SettingsScreen(
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
     val autoPlayEnabled by viewModel.autoPlayEnabled.collectAsStateWithLifecycle()
     val audioSpeed by viewModel.audioSpeed.collectAsStateWithLifecycle()
-    val onlineNarration by viewModel.onlineNarration.collectAsStateWithLifecycle()
     val reciterId by viewModel.reciterId.collectAsStateWithLifecycle()
     val remindSabah by viewModel.remindSabah.collectAsStateWithLifecycle()
     val remindMasaa by viewModel.remindMasaa.collectAsStateWithLifecycle()
@@ -326,15 +325,12 @@ fun SettingsScreen(
                     }
 
                     SettingDivider()
-                    SettingSwitchRow("صوت عربي عبر الإنترنت", onlineNarration,
-                        "يرسل النص الذي تختار الاستماع إليه إلى محرك النطق المثبّت، ويحفظ التسجيل محلياً؛ لا يحتاج مفتاح API.") {
-                        viewModel.setOnlineNarration(it)
-                    }
-                    NarratorPreview(audioSpeed, onlineNarration)
+                    Text("راوٍ رجالي بالفصحى — تسجيلات محفوظة داخل التطبيق", style = MaterialTheme.typography.bodyMedium)
+                    NarratorPreview(audioSpeed)
                     TextButton(onClick = {
                         runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://huggingface.co/spaces/oddadmix/Nabra-82M-Demo"))) }
-                    }) { Text("جرّب صوت نبرة (Nabra) في المتصفح") }
+                            android.net.Uri.parse("https://huggingface.co/oddadmix/tiny-voca-arabic-v2.1/resolve/main/samples/sm3-0.wav"))) }
+                    }) { Text("استمع إلى عينة صوت الرجل (sm3)") }
                     SettingDivider()
                     Text("سرعة التشغيل", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Row(
@@ -594,9 +590,9 @@ private fun SettingSwitchRow(
     }
 }
 
-/** Preview the actual device voice before committing to a reading session. */
+/** Preview the reviewed bundled male voice. */
 @Composable
-private fun NarratorPreview(rate: Float, online: Boolean) {
+private fun NarratorPreview(rate: Float) {
     val context = LocalContext.current
     var showPreview by remember { mutableStateOf(false) }
     Text("صوت الراوي الآلي", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -608,21 +604,19 @@ private fun NarratorPreview(rate: Float, online: Boolean) {
         }
     } else {
         val player = remember(context.applicationContext) { com.example.ui.AudioPlayer(context.applicationContext) }
-        val ready by player.speechReady.collectAsStateWithLifecycle()
+        val ready = remember(player) { player.hasBundledNarration(com.example.ui.NarrationText.PREVIEW) }
         val playing by player.isPlaying.collectAsStateWithLifecycle()
         val error by player.error.collectAsStateWithLifecycle()
-        val voice by player.voiceName.collectAsStateWithLifecycle()
         val narrationStatus by player.narrationStatus.collectAsStateWithLifecycle()
         DisposableEffect(player) { onDispose { player.shutdown() } }
-        voice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         OutlinedButton(
             onClick = {
                 if (playing) player.stop()
-                else player.playNarration("مَرْحَبًا بِكَ فِي تَطْبِيقِ الْبَاقِيَاتِ. هَذِهِ مُعَايَنَةٌ لِجَوْدَةِ الصَّوْتِ الْعَرَبِيِّ.", 1, rate, online)
+                else player.playFixedNarration(com.example.ui.NarrationText.PREVIEW, 1, rate)
             },
             enabled = ready,
             modifier = Modifier.fillMaxWidth()
-        ) { Text(if (playing) "إيقاف المعاينة" else if (ready) "استمع إلى عينة" else "جارٍ تجهيز الصوت") }
+        ) { Text(if (playing) "إيقاف المعاينة" else if (ready) "استمع إلى عينة" else "العينة المحلية قيد المراجعة") }
         narrationStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         TextButton(onClick = { showPreview = false }) { Text("إغلاق المعاينة") }

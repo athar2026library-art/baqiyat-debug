@@ -15,6 +15,13 @@ object NarrationText {
         .replace(Regex("\\s+"), " ")
         .trim()
 
+    /** Stable key shared with the GitHub audio generator. Any text edit invalidates the old clip. */
+    fun bundledKey(text: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(Normalizer.normalize(text, Normalizer.Form.NFC).toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+
+    const val PREVIEW = "مَرْحَبًا بِكَ فِي تَطْبِيقِ الْبَاقِيَاتِ. هَذِهِ مُعَايَنَةٌ لِجَوْدَةِ الصَّوْتِ الْعَرَبِيِّ."
+
     /** Exact vocalized text; do not use search normalization, which strips vowels. */
     fun cacheKey(preparedText: String): String = MessageDigest.getInstance("SHA-256")
         .digest(("network-v1|" + preparedText).toByteArray(Charsets.UTF_8))

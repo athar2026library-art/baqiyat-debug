@@ -54,7 +54,6 @@ import com.example.ui.AppViewModel
 import com.example.ui.AudioPlayer
 import com.example.ui.ShareHelper
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,7 +99,6 @@ fun AzkarScreen(
     val hideSources by viewModel.hideSources.collectAsStateWithLifecycle()
     val autoPlayEnabled by viewModel.autoPlayEnabled.collectAsStateWithLifecycle()
     val audioSpeed by viewModel.audioSpeed.collectAsStateWithLifecycle()
-    val onlineNarration by viewModel.onlineNarration.collectAsStateWithLifecycle()
     var commandAutoPlay by remember(category, playOnOpen) { mutableStateOf(playOnOpen) }
     val reciterId by viewModel.reciterId.collectAsStateWithLifecycle()
 
@@ -252,6 +250,7 @@ fun AzkarScreen(
 
     val currentZekr = azkarList[currentIndex]
     val selectedAudioUrl = currentZekr.audioUrlsByReciter[reciterId] ?: currentZekr.audioUrl
+    val hasBundledNarration = remember(currentZekr.text) { audioPlayer.hasBundledNarration(currentZekr.text) }
     val chapterAudioUrl = remember(currentZekr.category) {
         HisnAlMuslimData.chapterFor(currentZekr.category)?.audioUrl
     }
@@ -274,11 +273,10 @@ fun AzkarScreen(
                 onCompletion = onComplete
             )
         } else {
-            audioPlayer.playNarration(
+            audioPlayer.playFixedNarration(
                 text = currentZekr.text,
                 times = repetitions,
                 rate = audioSpeed,
-                online = onlineNarration,
                 onCompletion = onComplete
             )
         }
@@ -292,9 +290,6 @@ fun AzkarScreen(
             audioPlayer.stop()
             if (autoPlayEnabled || commandAutoPlay) {
                 delay(350)
-                if (selectedAudioUrl.isNullOrBlank()) {
-                    kotlinx.coroutines.withTimeoutOrNull(5_000L) { audioPlayer.speechReady.first { it } }
-                }
                 playCurrentZekr(countRemaining.coerceAtLeast(1), true)
             }
         }
@@ -403,7 +398,8 @@ fun AzkarScreen(
                     if (selectedAudioUrl.isNullOrBlank()) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "لا يتوفر تسجيل بشري منفصل لهذا الذكر. الصوت الآلي قد يخطئ في التشكيل؛ استخدم التسجيل البشري إن توفر.",
+                            if (hasBundledNarration) "تسجيل رجالي مولّد مسبقًا، يعمل دون الإنترنت."
+                            else "التسجيل الرجالي لهذا الذكر قيد المراجعة. يمكنك تشغيل تسجيل الفصل إن توفر.",
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.bodySmall,

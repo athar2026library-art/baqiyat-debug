@@ -94,6 +94,11 @@ jobs:
       - name: Check admin panel JavaScript syntax
         run: node --check admin-panel/app.bundle.js
 
+      - name: Verify reviewed narrator assets
+        run: |
+          python3 -B scripts/test_narrator.py
+          python3 -B scripts/narrator.py validate
+
       - name: Validate Hisn al-Muslim dataset
         run: node scripts/check-hisn-al-muslim.mjs
 
