@@ -150,11 +150,21 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
 
     private fun bundledPath(text: String) = "narrator/${NarrationText.bundledKey(text)}.mp3"
 
+    private fun humanPath(text: String) = "human-narrator/${NarrationText.bundledKey(text)}.m4a"
+
+    fun hasHumanNarration(text: String): Boolean =
+        runCatching { appContext.assets.openFd(humanPath(text)).use { it.length > 0 } }.getOrDefault(false)
+
     fun hasBundledNarration(text: String): Boolean =
         runCatching { appContext.assets.openFd(bundledPath(text)).use { it.length > 0 } }.getOrDefault(false)
 
     /** Religious content must not silently fall back to an arbitrary device voice. */
     fun playFixedNarration(text: String, times: Int, rate: Float, onCompletion: (() -> Unit)? = null) {
+        if (hasHumanNarration(text)) {
+            playSource(humanPath(text), rate, times, onCompletion, bundled = true)
+            _narrationStatus.value = "الشيخ أحمد النفيس — تسجيل بشري محفوظ"
+            return
+        }
         if (!hasBundledNarration(text)) {
             stop()
             _narrationStatus.value = null

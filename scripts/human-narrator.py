@@ -1,0 +1,62 @@
+"""Validate and prepare individually reviewed human recordings without changing religious text."""
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+from pathlib import Path
+from narrator import ROOT, catalog
+
+ASSETS = ROOT / "app/src/main/assets/human-narrator"
+MANIFEST = ROOT / "scripts/human-narrator-approved.json"
+RECITER = "أحمد النفيس"
+
+
+def validate():
+    """Only explicit reviewed, rights-cleared recordings can enter the APK."""
+    approved = json.loads(MANIFEST.read_text())
+    known = catalog()
+    actual = {p.stem: p for p in ASSETS.glob("*.m4a")}
+    if set(actual) != set(approved):
+        raise ValueError("Human recordings must exactly match the reviewed manifest")
+    for key, record in approved.items():
+        if key not in known or not re.fullmatch(r"[a-f0-9]{64}", key):
+            raise ValueError("Unknown or changed text hash: " + key)
+        if record.get("reciter") != RECITER or record.get("reviewed_text_sha256") != key:
+            raise ValueError("Wrong reciter or unmatched text: " + key)
+        for field in ("source", "reviewer", "redistribution_permission"):
+            if not isinstance(record.get(field), str) or not record[field].strip():
+                raise ValueError(f"Missing {field}: {key}")
+        if hashlib.sha256(actual[key].read_bytes()).hexdigest() != record.get("audio_sha256"):
+            raise ValueError("Audio hash mismatch: " + key)
+    print(f"{len(actual)} human recordings approved")
+
+
+def cut(source, candidates, out):
+    """Cut draft clips by verified or proposed time bounds; never publishes them."""
+    out.mkdir(parents=True, exist_ok=True)
+    records = json.loads(candidates.read_text())
+    known = catalog()
+    for item in records:
+        key = item["text_sha256"]
+        start, end = float(item["start"]), float(item["end"])
+        if key not in known or not 0 <= start < end or end - start > 240:
+            raise ValueError(f"Invalid candidate {item}")
+        target = out / (key + ".m4a")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(source), "-ss", str(start),
+                        "-t", str(end-start), "-map", "0:a:0", "-vn", "-c:a", "aac",
+                        "-b:a", "96k", "-movflags", "+faststart", str(target)], check=True)
+    print(f"{len(records)} candidate cuts (not approved)")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("command", choices=["validate", "cut"])
+    p.add_argument("--source", type=Path)
+    p.add_argument("--candidates", type=Path)
+    p.add_argument("--out", type=Path)
+    a = p.parse_args()
+    if a.command == "validate":
+        validate()
+    else:
+        cut(a.source, a.candidates, a.out)

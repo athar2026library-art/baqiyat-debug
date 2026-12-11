@@ -249,7 +249,8 @@ fun AzkarScreen(
     }
 
     val currentZekr = azkarList[currentIndex]
-    val selectedAudioUrl = currentZekr.audioUrlsByReciter[reciterId] ?: currentZekr.audioUrl
+    val hasHumanNarration = remember(currentZekr.text) { audioPlayer.hasHumanNarration(currentZekr.text) }
+    val selectedAudioUrl = if (hasHumanNarration) null else currentZekr.audioUrlsByReciter[reciterId] ?: currentZekr.audioUrl
     val hasBundledNarration = remember(currentZekr.text) { audioPlayer.hasBundledNarration(currentZekr.text) }
     val chapterAudioUrl = remember(currentZekr.category) {
         HisnAlMuslimData.chapterFor(currentZekr.category)?.audioUrl
@@ -398,7 +399,8 @@ fun AzkarScreen(
                     if (selectedAudioUrl.isNullOrBlank()) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            if (hasBundledNarration) "تسجيل رجالي مولّد مسبقًا، يعمل دون الإنترنت."
+                            if (hasHumanNarration) "الشيخ أحمد النفيس — تسجيل بشري يعمل دون الإنترنت."
+                            else if (hasBundledNarration) "تسجيل رجالي مولّد مسبقًا، يعمل دون الإنترنت."
                             else "التسجيل الرجالي لهذا الذكر قيد المراجعة. يمكنك تشغيل تسجيل الفصل إن توفر.",
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center,
