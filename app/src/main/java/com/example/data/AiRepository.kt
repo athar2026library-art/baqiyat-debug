@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /**
@@ -28,7 +29,6 @@ class AiRepository(context: Context? = null) {
     private val modelMutex = Mutex()
 
     @Volatile private var engine: Engine? = null
-    @Volatile private var conversation: Conversation? = null
 
     private data class Topic(
         val id: String,
@@ -75,10 +75,16 @@ class AiRepository(context: Context? = null) {
     suspend fun ask(message: String): String {
         val clean = message.trim().take(MAX_INPUT_CHARS)
         if (clean.length < 2) return "اكتب سؤالك أو صف ما تحتاج إليه من ذكر."
-        if (appContext == null) return answerLocally(clean)
+        // The text and attribution always come from the local corpus, not model generation.
+        val immediate = withContext(Dispatchers.Default) {
+            val topic = findTopic(ArabicText.normalize(clean))
+            val matches = selectMatches(clean, topic)
+            if (matches.isNotEmpty() || appContext == null) answerLocally(clean, topic, matches) else null
+        }
+        if (immediate != null) return immediate
 
         return try {
-            generateWithBundledModel(clean)
+            withTimeoutOrNull(45_000L) { classifyWithBundledModel(clean) } ?: answerLocally(clean)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -109,52 +115,52 @@ class AiRepository(context: Context? = null) {
 
     suspend fun suggestZekrForFeeling(feeling: String): String = ask(feeling)
 
-    private suspend fun generateWithBundledModel(input: String): String = modelMutex.withLock {
-        val activeConversation = conversation ?: createConversationLocked()
-        val context = relevantLocalContext(input)
+    private suspend fun classifyWithBundledModel(input: String): String = modelMutex.withLock {
+        val activeConversation = createConversationLocked()
+        val codes = topics.joinToString("\n") { "${it.id}: ${it.title}" }
         val prompt = """
-            سؤال المستخدم:
-            $input
-
-            نصوص الأذكار المحلية ذات الصلة:
-            $context
-
-            أجب بالعربية الواضحة والمختصرة. عند اقتراح ذكر، انقل نصه ومصدره من السياق أعلاه فقط.
-            لا تخترع حديثًا أو مصدرًا أو فضلًا، ولا تقدّم فتوى. إذا لم تتضمن البيانات جوابًا موثوقًا،
-            قل بوضوح إن قاعدة التطبيق لا تحتوي على جواب كافٍ. اختم بعبارة: (إجابة آلية وليست فتوى).
+            صنّف السؤال التالي إلى موضوع واحد من القائمة فقط، أو unknown إذا لم يكن مطابقاً.
+            $codes
+            السؤال: $input
+            أخرج رمز الموضوع بالإنجليزية فقط ولا تكتب أي نص ديني.
         """.trimIndent()
-
-        val chunks = withContext(Dispatchers.IO) {
-            activeConversation.sendMessageAsync(prompt).toList()
+        val chunks = try {
+            withContext(Dispatchers.IO) { activeConversation.sendMessageAsync(prompt).toList() }
+        } finally {
+            // Each classification is independent; don't carry old questions into the next prompt.
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                runCatching { activeConversation.close() }
+            }
         }
-        chunks.joinToString(separator = "").trim()
-            .takeIf { it.isNotEmpty() }
-            ?: answerLocally(input)
+        val output = chunks.joinToString(separator = "").trim().lowercase(java.util.Locale.ROOT)
+        val topic = topics.firstOrNull { it.id == output }
+        // Never expose generated religious wording or fabricated citations.
+        if (topic != null) answerLocally(topic.title, topic) else answerLocally(input)
     }
 
     private suspend fun createConversationLocked(): Conversation {
         val context = appContext ?: error("Application context is required for local model inference")
-        val modelFile = withContext(Dispatchers.IO) { ensureModelFile(context) }
-        val newEngine = withContext(Dispatchers.IO) {
-            Engine(
+        return withContext(Dispatchers.IO) {
+            val activeEngine = engine ?: Engine(
                 EngineConfig(
-                    modelPath = modelFile.absolutePath,
+                    modelPath = ensureModelFile(context).absolutePath,
                     backend = Backend.CPU()
                 )
-            ).also { it.initialize() }
-        }
-        val newConversation = withContext(Dispatchers.IO) {
-            newEngine.createConversation(
+            ).also {
+                try { it.initialize() } catch (error: Exception) {
+                    runCatching { it.close() }
+                    throw error
+                }
+                engine = it
+            }
+            activeEngine.createConversation(
                 ConversationConfig(
                     systemInstruction = Contents.of(SYSTEM_INSTRUCTION),
                     samplerConfig = SamplerConfig(topK = 20, topP = 0.9, temperature = 0.25),
-                    maxOutputToken = 512
+                    maxOutputToken = 16
                 )
             )
         }
-        engine = newEngine
-        conversation = newConversation
-        return newConversation
     }
 
     private fun ensureModelFile(context: Context): File {
@@ -175,21 +181,11 @@ class AiRepository(context: Context? = null) {
         return model
     }
 
-    private fun relevantLocalContext(input: String): String =
-        selectMatches(input).joinToString("\n\n") { item ->
-            buildString {
-                appendLine("الذكر: ${item.text}")
-                if (item.source.isNotBlank()) appendLine("المصدر: ${item.source}")
-                if (item.fadl.isNotBlank()) appendLine("الملاحظة المسجلة: ${item.fadl}")
-                append("التكرار: ${item.repeatCount}")
-            }
-        }.ifBlank { "لا توجد نتائج محلية مطابقة بوضوح." }
-
-    private fun answerLocally(rawInput: String): String {
+    private fun answerLocally(rawInput: String, knownTopic: Topic? = null, knownMatches: List<Zekr>? = null): String {
         val input = ArabicText.normalize(rawInput.trim().take(MAX_INPUT_CHARS))
         if (input.length < 2) return "اكتب سؤالك أو صف ما تحتاج إليه من ذكر."
-        val topic = findTopic(input)
-        val matches = selectMatches(input, topic)
+        val topic = knownTopic ?: findTopic(input)
+        val matches = knownMatches ?: selectMatches(input, topic)
         if (matches.isEmpty()) {
             return "لم أجد تطابقًا واضحًا في قاعدة الأذكار المحلية. جرّب السؤال عن أذكار الصباح أو المساء أو النوم أو السفر أو الهم أو المرض."
         }
@@ -218,9 +214,12 @@ class AiRepository(context: Context? = null) {
     }
 
     private fun findTopic(input: String): Topic? =
-        topics.firstOrNull { topic ->
-            topic.keywords.any { keyword -> input.contains(ArabicText.normalize(keyword)) }
-        }
+        topics.mapNotNull { topic ->
+            val length = topic.keywords.map { ArabicText.normalize(it) }
+                .filter { keyword -> Regex("(?<![\\p{L}])" + Regex.escape(keyword) + "(?![\\p{L}])").containsMatchIn(input) }
+                .maxOfOrNull { it.length }
+            length?.let { topic to it }
+        }.maxByOrNull { it.second }?.first
 
     private fun rankedMatches(input: String): List<Zekr> {
         val tokens = ArabicText.normalize(input)
@@ -245,7 +244,7 @@ class AiRepository(context: Context? = null) {
                 }
                 item to score
             }
-            .filter { it.second > 0 }
+            .filter { it.second >= if (tokens.size > 1) 6 else 4 }
             .sortedByDescending { it.second }
             .take(MAX_RESULTS)
             .map { it.first }
@@ -257,9 +256,7 @@ class AiRepository(context: Context? = null) {
             text == query -> 100
             text.contains(query) -> 50
             query.contains(text) && text.length > 12 -> 25
-            else -> query.split(Regex("\\s+"))
-                .filter { it.length >= 3 && text.contains(it) }
-                .sumOf { 2 }
+            else -> 0
         }
     }
 
@@ -268,10 +265,7 @@ class AiRepository(context: Context? = null) {
         const val MAX_RESULTS = 3
         const val MODEL_ASSET = "Qwen2_0.5B_Instruct.litertlm"
         const val MIN_MODEL_BYTES = 500_000_000L
-        const val SYSTEM_INSTRUCTION =
-            "أنت مساعد عربي محلي داخل تطبيق أذكار. اعتمد أولًا على السياق المحلي المرفق، " +
-                "ولا تخترع آيات أو أحاديث أو مصادر أو فضائل. إذا لم تجد دليلًا في السياق فقل ذلك بوضوح. " +
-                "لا تصدر فتاوى ولا تدّعِ أنك تحققت من مصدر غير مذكور."
+        const val SYSTEM_INSTRUCTION = "Classify the request using exactly one topic code from the supplied list, or unknown. Do not generate any religious text."
         val STOP_WORDS = setOf(
             "هل", "كيف", "ماذا", "ما", "متى", "اين", "هذا", "هذه",
             "من", "الى", "على", "عن", "عند", "لي", "انا", "اريد",

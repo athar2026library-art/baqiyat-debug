@@ -23,6 +23,13 @@ class AiRepositoryTest {
     }
 
     @Test
+    fun sleepQuestionPrioritizesSpecificPhrase() = runBlocking {
+        val answer = repository.ask("ماذا أقول قبل النوم؟")
+        assertTrue(answer.contains("أذكار النوم"))
+        assertTrue(answer.contains("المصدر:"))
+    }
+
+    @Test
     fun unknownQuestionDoesNotPretendToContactGemini() = runBlocking {
         val answer = repository.ask("أريد معلومات عن كوكب زحل")
         assertTrue(answer.contains("قاعدة الأذكار المحلية"))

@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -112,11 +113,17 @@ fun JourneyScreen(viewModel: AppViewModel) {
     val recent by viewModel.recentProgress.collectAsStateWithLifecycle()
     val weeklyGoal by viewModel.weeklyDaysGoal.collectAsStateWithLifecycle()
     val accent by viewModel.accentTheme.collectAsStateWithLifecycle()
-    val today = remember { todayKey() }
-    val info = remember(all) { computeStreak(all, today) }
+    var today by remember { mutableStateOf(todayKey()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            today = todayKey()
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
+    val info = remember(all, today) { computeStreak(all, today) }
     val badges = remember(all, info) { computeBadges(all, info) }
     val unlocked = remember(badges) { unlockedAccents(badges) }
-    val summary = remember(all) { weeklySummary(all, today) }
+    val summary = remember(all, today) { weeklySummary(all, today) }
     val week = remember(recent) { buildWeekChart(recent) }
     val context = LocalContext.current
 
@@ -249,9 +256,10 @@ private fun HeatmapCard(all: List<UserProgress>, today: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(14.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val cellSize = ((maxWidth - 44.dp) / 12).coerceIn(8.dp, 26.dp)
         Row(
             Modifier
-                .align(Alignment.CenterHorizontally)
                 .semantics { contentDescription = "خريطة الالتزام لآخر 12 أسبوعاً" },
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -269,7 +277,7 @@ private fun HeatmapCard(all: List<UserProgress>, today: String) {
                         }
                         Box(
                             Modifier
-                                .size(18.dp)
+                                .size(cellSize)
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(color)
                                 .then(
@@ -286,6 +294,7 @@ private fun HeatmapCard(all: List<UserProgress>, today: String) {
                     }
                 }
             }
+        }
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {

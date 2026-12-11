@@ -6,9 +6,24 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 
+import com.example.data.SettingsRepository
+import com.example.data.dataStore
+import com.example.ui.ReminderScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+
 class AzkarApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            SettingsRepository(dataStore).reminderScheduleFlow.distinctUntilChanged().collect {
+                ReminderScheduler.refresh(this@AzkarApplication)
+            }
+        }
         try {
             FirebaseApp.initializeApp(this)
 

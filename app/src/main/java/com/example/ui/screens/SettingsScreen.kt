@@ -65,14 +65,32 @@ fun SettingsScreen(
     var password by remember { mutableStateOf("") }
     val context = LocalContext.current
     val activity = context.findActivity()
-    val notificationPermissionGranted =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
+    var systemNotificationsAllowed by remember { mutableStateOf(com.example.ui.NotificationWorker.canNotify(context)) }
+    var reminderFeedback by remember { mutableStateOf("") }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                systemNotificationsAllowed = com.example.ui.NotificationWorker.canNotify(context)
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        viewModel.setNotificationsEnabled(granted)
+        systemNotificationsAllowed = com.example.ui.NotificationWorker.canNotify(context)
+        if (granted) viewModel.setNotificationsEnabled(true)
+        else reminderFeedback = "فعّل إذن الإشعارات من إعدادات النظام."
+    }
+    val openNotificationSettings = {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
+        }
+        context.startActivity(intent)
     }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
@@ -182,7 +200,7 @@ fun SettingsScreen(
                             )
                         }
                         Switch(
-                            checked = notificationsEnabled && notificationPermissionGranted,
+                            checked = notificationsEnabled,
                             onCheckedChange = { enabled ->
                                 if (
                                     enabled &&
@@ -192,6 +210,7 @@ fun SettingsScreen(
                                         Manifest.permission.POST_NOTIFICATIONS
                                     ) != PackageManager.PERMISSION_GRANTED
                                 ) {
+                                    viewModel.setNotificationsEnabled(true)
                                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
                                     viewModel.setNotificationsEnabled(enabled)
@@ -200,7 +219,29 @@ fun SettingsScreen(
                         )
                     }
 
+                    if (notificationsEnabled && !systemNotificationsAllowed) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("التذكيرات مفعّلة في التطبيق لكن النظام يمنعها.", color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = openNotificationSettings) { Text("فتح إعدادات الإشعارات") }
+                    }
                     if (notificationsEnabled) {
+                        OutlinedButton(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    val posted = com.example.ui.NotificationWorker.showNotification(context,
+                                        "الباقيات", "هذا إشعار تجريبي للتأكد من وصول التذكيرات.", 1099)
+                                    reminderFeedback = if (posted) "أُرسل الإشعار التجريبي." else "النظام يمنع الإشعارات؛ افتح إعداداته."
+                                    systemNotificationsAllowed = com.example.ui.NotificationWorker.canNotify(context)
+                                }
+                            }, modifier = Modifier.fillMaxWidth()
+                        ) { Text("اختبار وصول الإشعار") }
+                        if (reminderFeedback.isNotBlank()) Text(reminderFeedback, style = MaterialTheme.typography.bodySmall)
+                        Text("قد يؤخر النظام الموعد عند تقييد البطارية. على ريدمي تأكد من السماح بالتشغيل في الخلفية.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
                         Spacer(Modifier.height(12.dp))
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
                         Spacer(Modifier.height(12.dp))
@@ -284,6 +325,8 @@ fun SettingsScreen(
                     }
 
                     SettingDivider()
+                    NarratorPreview(audioSpeed)
+                    SettingDivider()
                     Text("سرعة التشغيل", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -298,7 +341,7 @@ fun SettingsScreen(
                         }
                     }
                     Text(
-                        "عند توفر تسجيل للقارئ المختار سيُشغَّل الصوت المسجل، وإلا يستخدم التطبيق النطق العربي الاحتياطي.",
+                        "اختيار القارئ يؤثر فقط عند توفر تسجيل باسمه. معظم الأذكار المحلية تستخدم نطق الهاتف الآلي؛ لا يُعدّ تلاوة بشرية وقد يخطئ في التشكيل.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 18.sp
@@ -539,5 +582,38 @@ private fun SettingSwitchRow(
             }
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/** Preview the actual device voice before committing to a reading session. */
+@Composable
+private fun NarratorPreview(rate: Float) {
+    val context = LocalContext.current
+    var showPreview by remember { mutableStateOf(false) }
+    Text("صوت الراوي الآلي", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    Text("جرّب الصوت العربي المثبّت على هاتفك. هذا نطق آلي وليس تسجيلاً لقارئ.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (!showPreview) {
+        OutlinedButton(onClick = { showPreview = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("معاينة الصوت العربي")
+        }
+    } else {
+        val player = remember(context.applicationContext) { com.example.ui.AudioPlayer(context.applicationContext) }
+        val ready by player.speechReady.collectAsStateWithLifecycle()
+        val playing by player.isPlaying.collectAsStateWithLifecycle()
+        val error by player.error.collectAsStateWithLifecycle()
+        val voice by player.voiceName.collectAsStateWithLifecycle()
+        DisposableEffect(player) { onDispose { player.shutdown() } }
+        voice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        OutlinedButton(
+            onClick = {
+                if (playing) player.stop()
+                else player.playLoop("مَرْحَبًا بِكَ فِي تَطْبِيقِ الْبَاقِيَاتِ. هَذِهِ مُعَايَنَةٌ لِجَوْدَةِ الصَّوْتِ الْعَرَبِيِّ.", 1, rate = rate)
+            },
+            enabled = ready,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (playing) "إيقاف المعاينة" else if (ready) "استمع إلى عينة" else "جارٍ تجهيز الصوت") }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        TextButton(onClick = { showPreview = false }) { Text("إغلاق المعاينة") }
     }
 }

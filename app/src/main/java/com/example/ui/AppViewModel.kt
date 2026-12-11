@@ -154,6 +154,7 @@ class AppViewModel(
     val isLoadingAi: StateFlow<Boolean> = _isLoadingAi.asStateFlow()
 
     private var aiJob: Job? = null
+    private var aiRequestGeneration = 0
     private val _lastAiLatencyMs = MutableStateFlow<Long?>(null)
     val lastAiLatencyMs: StateFlow<Long?> = _lastAiLatencyMs.asStateFlow()
 
@@ -320,10 +321,11 @@ class AppViewModel(
     fun sendChatMessage(text: String) {
         val message = text.trim()
         if (message.isEmpty() || _isLoadingAi.value) return
+        val generation = ++aiRequestGeneration
         _isLoadingAi.value = true
         _chatMessages.update {
             it + ChatMessage(message, isUser = true) +
-                ChatMessage("جارٍ تشغيل المساعد المحلي… قد يستغرق الرد الأول وقتًا أطول.", isUser = false, isLoading = true)
+                ChatMessage("جارٍ البحث في الأذكار المحلية…", isUser = false, isLoading = true)
         }
         aiJob = viewModelScope.launch {
             val startedAt = android.os.SystemClock.elapsedRealtime()
@@ -335,19 +337,23 @@ class AppViewModel(
                 } catch (_: Exception) {
                     "تعذر البحث في البيانات المحلية. أعد صياغة السؤال وحاول مرة أخرى."
                 }
+                if (generation != aiRequestGeneration) return@launch
                 _lastAiLatencyMs.value = android.os.SystemClock.elapsedRealtime() - startedAt
                 _chatMessages.update { list ->
                     list.filterNot { it.isLoading } + ChatMessage(reply, isUser = false, actionsEnabled = true)
                 }
             } finally {
-                _isLoadingAi.value = false
-                aiJob = null
+                if (generation == aiRequestGeneration) {
+                    _isLoadingAi.value = false
+                    aiJob = null
+                }
             }
         }
     }
 
     fun cancelAiRequest() {
         if (!_isLoadingAi.value) return
+        aiRequestGeneration++
         aiJob?.cancel()
         _chatMessages.update { list ->
             list.filterNot { it.isLoading } + ChatMessage("تم إلغاء الطلب.", isUser = false)

@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
@@ -36,7 +38,15 @@ import kotlinx.coroutines.withContext
 class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
     private val appContext = context.applicationContext
     private var tts: TextToSpeech? = null
-    private var isInitialized = false
+    @Volatile private var isInitialized = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+    private val _speechReady = MutableStateFlow(false)
+    val speechReady: StateFlow<Boolean> = _speechReady.asStateFlow()
+    private val _voiceName = MutableStateFlow<String?>(null)
+    val voiceName: StateFlow<String?> = _voiceName.asStateFlow()
+    private val activeUtterances = ConcurrentHashMap.newKeySet<String>()
     private var speechRate = DEFAULT_TTS_RATE
 
     private var mediaPlayer: MediaPlayer? = null
@@ -59,6 +69,7 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) {
+            _error.value = "محرك النطق غير متاح على الجهاز."
             Log.e(TAG, "TTS initialization failed with status=$status")
             return
         }
@@ -66,6 +77,7 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
         val engine = tts ?: return
         val result = engine.setLanguage(Locale.forLanguageTag("ar"))
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            _error.value = "ثبّت صوتاً عربياً من إعدادات النطق في الهاتف."
             Log.w(TAG, "Arabic TTS is unavailable on this device")
             return
         }
@@ -76,40 +88,25 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
         engine.setOnUtteranceProgressListener(
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
-                    _isPlaying.value = true
+                    if (utteranceId != null && activeUtterances.contains(utteranceId)) _isPlaying.value = true
                 }
 
                 override fun onDone(utteranceId: String?) {
-                    utteranceId?.let { id ->
-                        continuations.remove(id)?.let { continuation ->
-                            if (continuation.isActive) continuation.resume(true) { _, _, _ -> }
-                        }
-                    }
-                    finishTtsUtterance()
+                    mainHandler.post { finishTtsUtterance(utteranceId, true) }
                 }
 
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
-                    utteranceId?.let { id ->
-                        continuations.remove(id)?.let { continuation ->
-                            if (continuation.isActive) continuation.resume(false) { _, _, _ -> }
-                        }
-                    }
-                    finishTtsUtterance()
+                    mainHandler.post { finishTtsUtterance(utteranceId, false) }
                 }
 
                 override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                    utteranceId?.let { id ->
-                        continuations.remove(id)?.let { continuation ->
-                            if (continuation.isActive) continuation.resume(false) { _, _, _ -> }
-                        }
-                    }
-                    // stop() owns queue-state resets. A delayed callback from an old
-                    // utterance must not cancel a newer playback sequence.
+                    mainHandler.post { finishTtsUtterance(utteranceId, false) }
                 }
             }
         )
         isInitialized = true
+        _speechReady.value = true
         Log.d(TAG, "Arabic TTS fallback is ready")
     }
 
@@ -118,13 +115,18 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
             .filter { it.locale.language.equals("ar", ignoreCase = true) }
             .sortedWith(
                 compareBy<Voice> { it.isNetworkConnectionRequired }
+                    .thenByDescending { it.quality }
                     .thenBy { if (it.locale == Locale("ar", "SA")) 0 else 1 }
             )
             .firstOrNull()
 
         selected?.let { voice ->
-            runCatching { engine.voice = voice }
-                .onFailure { Log.w(TAG, "Unable to select Arabic TTS voice", it) }
+            runCatching {
+                engine.voice = voice
+                val active = engine.voice ?: voice
+                _voiceName.value = active.locale.getDisplayName(Locale("ar")) +
+                    if (active.isNetworkConnectionRequired) " — يتطلب اتصالاً" else " — دون إنترنت"
+            }.onFailure { Log.w(TAG, "Unable to select Arabic TTS voice", it) }
         }
     }
 
@@ -136,11 +138,14 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
         onCompletion: (() -> Unit)? = null
     ) {
         if (!isHttpsUrl(url)) {
+            _error.value = "رابط التسجيل غير صالح."
             Log.w(TAG, "Refusing a non-HTTPS recording URL")
             return
         }
 
         stop()
+        _error.value = null
+        _isPlaying.value = true // preparing is stoppable
         val generation = mediaGeneration
         recordingRepeatsRemaining = repetitions.coerceIn(1, MAX_REPETITIONS)
         recordingCompletion = onCompletion
@@ -169,7 +174,7 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
                     )
                 }.onFailure { Log.w(TAG, "Recording speed control is unavailable", it) }
                 _isPlaying.value = true
-                prepared.start()
+                runCatching { prepared.start() }.onFailure { finishRecording(generation, prepared, false) }
             }
             player.setOnCompletionListener { completed ->
                 if (generation != mediaGeneration || mediaPlayer !== completed) return@setOnCompletionListener
@@ -178,24 +183,24 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
                     runCatching {
                         completed.seekTo(0)
                         completed.start()
-                    }.onFailure { finishRecording(generation, completed) }
+                    }.onFailure { finishRecording(generation, completed, false) }
                 } else {
                     finishRecording(generation, completed)
                 }
             }
             player.setOnErrorListener { failed, what, extra ->
                 Log.w(TAG, "Recording playback failed (what=$what, extra=$extra)")
-                finishRecording(generation, failed)
+                finishRecording(generation, failed, false)
                 true
             }
             player.prepareAsync()
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start recording playback", error)
-            finishRecording(generation, player)
+            finishRecording(generation, player, false)
         }
     }
 
-    private fun finishRecording(generation: Int, player: MediaPlayer) {
+    private fun finishRecording(generation: Int, player: MediaPlayer, success: Boolean = true) {
         if (generation != mediaGeneration) {
             runCatching { player.release() }
             return
@@ -208,7 +213,7 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
         runCatching { player.release() }
         val callback = recordingCompletion
         recordingCompletion = null
-        callback?.invoke()
+        if (success) callback?.invoke() else _error.value = "تعذر تشغيل التسجيل. تحقق من الاتصال أو أعد تنزيل الصوت."
     }
 
     /**
@@ -222,7 +227,7 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
         if (destination.isFile && destination.length() > 0L) return@withContext true
         if (!audioCacheDirectory.exists() && !audioCacheDirectory.mkdirs()) return@withContext false
 
-        val temporary = File(audioCacheDirectory, destination.name + ".part")
+        val temporary = File(audioCacheDirectory, destination.name + ".${UUID.randomUUID()}.part")
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(url.trim()).openConnection() as? HttpURLConnection)
@@ -303,20 +308,22 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
             setSpeechRate(rate)
             val id = UUID.randomUUID().toString()
             continuations[id] = continuation
+            activeUtterances.add(id)
             ttsRemaining.set(1)
+            _isPlaying.value = true
 
             val result = tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, id)
             if (result != TextToSpeech.SUCCESS) {
                 continuations.remove(id)
+                activeUtterances.remove(id)
                 ttsRemaining.set(0)
                 continuation.resume(false) { _, _, _ -> }
                 _isPlaying.value = false
             }
             continuation.invokeOnCancellation {
-                tts?.stop()
-                continuations.remove(id)
-                ttsRemaining.set(0)
-                _isPlaying.value = false
+                mainHandler.post {
+                    if (activeUtterances.contains(id)) stop()
+                }
             }
         }
 
@@ -326,30 +333,44 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
         rate: Float = speechRate,
         onCompletion: (() -> Unit)? = null
     ) {
-        if (!isInitialized || times < 1) return
+        if (!isInitialized) {
+            _error.value = "الصوت العربي غير جاهز. تحقق من محرك النطق وإعدادات اللغة."
+            return
+        }
+        if (times < 1) return
         val clean = cleanForSpeech(text)
         if (clean.isBlank()) return
 
         stop()
+        _error.value = null
         setSpeechRate(rate)
         val count = times.coerceIn(1, MAX_REPETITIONS)
         ttsRemaining.set(count)
         ttsSequenceCompletion = onCompletion
+        _isPlaying.value = true
 
         repeat(count) { index ->
             val id = UUID.randomUUID().toString()
+            activeUtterances.add(id)
             val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
             val result = tts?.speak(clean, queueMode, null, id)
             if (result != TextToSpeech.SUCCESS) {
                 Log.w(TAG, "TTS rejected an utterance")
-                ttsRemaining.set(0)
-                ttsSequenceCompletion = null
-                _isPlaying.value = false
+                stop()
+                _error.value = "تعذر نطق النص العربي."
+                return
             }
         }
     }
 
-    private fun finishTtsUtterance() {
+    private fun finishTtsUtterance(id: String?, success: Boolean) {
+        if (id == null || !activeUtterances.remove(id)) return
+        continuations.remove(id)?.let { if (it.isActive) it.resume(success) { _, _, _ -> } }
+        if (!success) {
+            stop()
+            _error.value = "توقف محرك النطق قبل إكمال القراءة."
+            return
+        }
         val remaining = ttsRemaining.updateAndGet { current -> if (current > 0) current - 1 else 0 }
         if (remaining == 0) {
             _isPlaying.value = false
@@ -377,6 +398,7 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
         recordingRepeatsRemaining = 0
         recordingCompletion = null
 
+        activeUtterances.clear()
         if (isInitialized) runCatching { tts?.stop() }
         continuations.values.forEach { continuation ->
             if (continuation.isActive) continuation.resume(false) { _, _, _ -> }
@@ -392,6 +414,8 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
         runCatching { tts?.shutdown() }
         tts = null
         isInitialized = false
+        _speechReady.value = false
+        _voiceName.value = null
     }
 
     private fun cleanForSpeech(text: String): String =

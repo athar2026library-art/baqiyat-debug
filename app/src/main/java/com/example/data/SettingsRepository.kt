@@ -153,6 +153,18 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         }
         return claimed
     }
+    suspend fun releaseReminderForDate(category: String, date: String) {
+        val key = stringPreferencesKey("last_reminder_$category")
+        dataStore.edit { if (it[key] == date) it.remove(key) }
+    }
+
+    // Only reminder preferences trigger a reschedule, not every reading/progress write.
+    val reminderScheduleFlow = dataStore.data.map { prefs ->
+        listOf(NOTIFICATIONS_ENABLED, REMIND_SABAH, REMIND_MASAA, REMIND_SLEEP, REMIND_FRIDAY,
+            REMINDER_SABAH_TIME, REMINDER_MASAA_TIME, REMINDER_SLEEP_TIME, REMINDER_FRIDAY_TIME)
+            .map { key -> prefs.asMap()[key] }
+    }
+
     suspend fun setAutoPlay(enabled: Boolean) { dataStore.edit { it[AUTO_PLAY] = enabled } }
     suspend fun setAudioSpeed(speed: Float) {
         val allowed = listOf(0.75f, 1.0f, 1.25f)

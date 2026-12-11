@@ -63,6 +63,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        com.example.ui.ReminderScheduler.refresh(applicationContext)
+    }
+
+    private val requestNotifications = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { if (it) com.example.ui.ReminderScheduler.refresh(applicationContext) }
+
     @androidx.compose.material3.ExperimentalMaterial3Api
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -131,7 +140,15 @@ class MainActivity : ComponentActivity() {
                     if (onboardingComplete) {
                         AppNavGraph(viewModel = viewModel)
                     } else {
-                        BaqiyatOnboarding(onDone = { lifecycleScope.launch { settingsRepository.setOnboardingComplete() } })
+                        BaqiyatOnboarding(onDone = {
+                            lifecycleScope.launch { settingsRepository.setOnboardingComplete() }
+                            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                                androidx.core.content.ContextCompat.checkSelfPermission(
+                                    this, android.Manifest.permission.POST_NOTIFICATIONS
+                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        })
                     }
                 }
             }

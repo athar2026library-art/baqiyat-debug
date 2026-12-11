@@ -50,6 +50,7 @@ fun AiServicesScreen(
     val context = LocalContext.current
     val audioPlayer = remember(context.applicationContext) { AudioPlayer(context.applicationContext) }
     val isAudioPlaying by audioPlayer.isPlaying.collectAsStateWithLifecycle()
+    val audioError by audioPlayer.error.collectAsStateWithLifecycle()
 
     DisposableEffect(audioPlayer) {
         onDispose { audioPlayer.shutdown() }
@@ -103,7 +104,7 @@ fun AiServicesScreen(
                         } else {
                             Text(
                                 statusMessage.ifBlank {
-                                    "تعذر تجهيز المساعد. تحقق من الاتصال ثم أعد المحاولة."
+                                    "تعذر تجهيز المساعد المحلي. أعد المحاولة."
                                 },
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall
@@ -173,6 +174,9 @@ fun AiServicesScreen(
             contentPadding = PaddingValues(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            audioError?.let { error ->
+                item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
             items(messages) { message ->
                 ChatBubble(
                     message = message,
@@ -196,7 +200,7 @@ fun AiServicesScreen(
                     ) {
                         Text(
                             if (isPreparingAiAccess) {
-                                "جارٍ تجهيز اتصال آمن بالمساعد… لا تحتاج إلى إنشاء حساب."
+                                "جارٍ تجهيز المساعد المحلي… لا تحتاج إلى إنشاء حساب."
                             } else {
                                 statusMessage.ifBlank { "تعذر تجهيز المساعد. اضغط إعادة المحاولة في الأسفل." }
                             },

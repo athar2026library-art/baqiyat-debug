@@ -113,6 +113,7 @@ fun AzkarScreen(
         AudioPlayer(context.applicationContext)
     }
     val isPlaying by audioPlayer.isPlaying.collectAsStateWithLifecycle()
+    val playbackError by audioPlayer.error.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
 
     DisposableEffect(audioPlayer) {
@@ -142,9 +143,9 @@ fun AzkarScreen(
     }
 
     LaunchedEffect(azkarList, category) {
-        if (!isSnapshotMode && lastReadCategory == category && lastReadIndex < azkarList.size) {
+        if (!isSnapshotMode && lastReadCategory == category && lastReadIndex in azkarList.indices) {
             currentIndex = lastReadIndex
-            countRemaining = lastReadRemaining
+            countRemaining = lastReadRemaining.coerceIn(1, azkarList[lastReadIndex].repeatCount.coerceAtLeast(1))
         } else {
             currentIndex = 0
             countRemaining = azkarList.firstOrNull()?.repeatCount ?: 1
@@ -152,12 +153,18 @@ fun AzkarScreen(
         isInitialized = true
     }
 
-    val latestCountRemaining by rememberUpdatedState(countRemaining)
-    DisposableEffect(category, currentIndex, isInitialized) {
+    val latestReadState by rememberUpdatedState(currentIndex to countRemaining)
+    DisposableEffect(category, isSnapshotMode, isInitialized) {
         onDispose {
-            if (isInitialized && !isSnapshotMode && currentIndex < azkarList.size) {
-                viewModel.saveLastReadState(category, currentIndex, latestCountRemaining)
+            val (index, remaining) = latestReadState
+            if (isInitialized && !isSnapshotMode && index in azkarList.indices) {
+                viewModel.saveLastReadState(category, index, remaining)
             }
+        }
+    }
+    LaunchedEffect(category, currentIndex, countRemaining, isInitialized) {
+        if (isInitialized && !isSnapshotMode && currentIndex in azkarList.indices) {
+            viewModel.saveLastReadState(category, currentIndex, countRemaining)
         }
     }
 
@@ -247,9 +254,9 @@ fun AzkarScreen(
         val itemIndex = currentIndex
         val onComplete: (() -> Unit)? = if (autoAdvance) {
             {
-                coroutineScope.launch {
-                    delay(450)
-                    if (currentIndex == itemIndex) currentIndex++
+                if (currentIndex == itemIndex) {
+                    countRemaining = azkarList.getOrNull(itemIndex + 1)?.repeatCount ?: 0
+                    currentIndex++
                 }
             }
         } else null
@@ -276,7 +283,6 @@ fun AzkarScreen(
 
     LaunchedEffect(currentIndex, autoPlayEnabled) {
         if (isInitialized) {
-            countRemaining = currentZekr.repeatCount
             audioPlayer.stop()
             if (autoPlayEnabled) {
                 delay(350)
@@ -292,9 +298,14 @@ fun AzkarScreen(
             if (isVibrationEnabled) vibrateLight(context)
             if (countRemaining == 0) {
                 if (isVibrationEnabled) vibrateCompletion(context)
+                val itemIndex = currentIndex
+                audioPlayer.stop()
                 coroutineScope.launch {
                     delay(if (autoPlayEnabled) 1200 else 300)
-                    currentIndex++
+                    if (currentIndex == itemIndex && countRemaining == 0) {
+                        countRemaining = azkarList.getOrNull(itemIndex + 1)?.repeatCount ?: 0
+                        currentIndex++
+                    }
                 }
             }
         }
@@ -376,10 +387,13 @@ fun AzkarScreen(
                             Icon(Icons.Default.RepeatOne, contentDescription = "تكرار 5 مرات")
                         }
                     }
+                    playbackError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
                     if (selectedAudioUrl.isNullOrBlank()) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "لا يتوفر تسجيل منفصل لهذا الذكر؛ يمكنك استخدام تسجيل الفصل الكامل أو القراءة الآلية.",
+                            "لا يتوفر تسجيل منفصل لهذا الذكر. زر الاستماع يستخدم نطق الهاتف الآلي وقد يخطئ في التشكيل؛ للتلاوة اعتمد التسجيل البشري إن توفر.",
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.bodySmall,
@@ -491,7 +505,13 @@ fun AzkarScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = { if (currentIndex > 0) currentIndex-- }, enabled = currentIndex > 0) {
+                        TextButton(onClick = {
+                            if (currentIndex > 0) {
+                                audioPlayer.stop()
+                                countRemaining = azkarList[currentIndex - 1].repeatCount
+                                currentIndex--
+                            }
+                        }, enabled = currentIndex > 0) {
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
                             Text("السابق")
@@ -507,7 +527,13 @@ fun AzkarScreen(
                         IconButton(onClick = { showBottomSheet = true }) {
                             Icon(Icons.Default.Info, contentDescription = "معلومات", tint = MaterialTheme.colorScheme.primary)
                         }
-                        TextButton(onClick = { if (currentIndex < azkarList.size - 1) currentIndex++ }) {
+                        TextButton(onClick = {
+                            if (currentIndex < azkarList.size - 1) {
+                                audioPlayer.stop()
+                                countRemaining = azkarList[currentIndex + 1].repeatCount
+                                currentIndex++
+                            }
+                        }, enabled = currentIndex < azkarList.size - 1) {
                             Text("التالي")
                             Spacer(Modifier.width(4.dp))
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)

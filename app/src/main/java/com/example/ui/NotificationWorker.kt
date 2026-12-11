@@ -1,5 +1,7 @@
 package com.example.ui
 
+import android.app.AlarmManager
+import android.content.BroadcastReceiver
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -9,6 +11,9 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.baqiyat.azkar.R
@@ -28,11 +33,7 @@ class NotificationWorker(
 
     override suspend fun doWork(): Result {
         val settings = SettingsRepository(applicationContext.dataStore)
-        if (!settings.notificationsEnabledFlow.first()) return Result.success()
-        // Don't claim a reminder day until Android notifications are enabled.
-        if (!NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) {
-            return Result.success()
-        }
+        val enabled = settings.notificationsEnabledFlow.first()
 
         val now = Calendar.getInstance()
         val currentMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
@@ -66,7 +67,7 @@ class NotificationWorker(
             ),
             Reminder(
                 category = "friday",
-                enabled = isFriday && settings.remindFridayFlow.first(),
+                enabled = settings.remindFridayFlow.first(),
                 time = settings.reminderFridayTimeFlow.first(),
                 title = "🕌 تذكير الجمعة",
                 body = "تذكّر الإكثار من الصلاة على النبي ﷺ يوم الجمعة.",
@@ -74,64 +75,21 @@ class NotificationWorker(
             )
         )
 
+        // Schedule the next wall-clock reminder independently of the 15-minute fallback worker.
+        ReminderScheduler.schedule(applicationContext, if (enabled) reminders.filter { it.enabled }
+            .map { ReminderClock.next(now, it.time, it.category == "friday") }
+            .filterNotNull().minOrNull() else null)
+        if (!enabled || !canNotify(applicationContext)) return Result.success()
+
         for (reminder in reminders) {
-            if (!reminder.enabled || !isWithinDeliveryWindow(currentMinutes, reminder.time)) continue
+            if (!reminder.enabled || (reminder.category == "friday" && !isFriday) || !ReminderClock.isDue(currentMinutes, reminder.time)) continue
             if (settings.claimReminderForDate(reminder.category, today)) {
-                showNotification(reminder.title, reminder.body, reminder.notificationId)
+                if (!showNotification(applicationContext, reminder.title, reminder.body, reminder.notificationId)) {
+                    settings.releaseReminderForDate(reminder.category, today)
+                }
             }
         }
         return Result.success()
-    }
-
-    private fun isWithinDeliveryWindow(currentMinutes: Int, time: String): Boolean {
-        val pieces = time.split(":")
-        if (pieces.size != 2) return false
-        val hour = pieces[0].toIntOrNull() ?: return false
-        val minute = pieces[1].toIntOrNull() ?: return false
-        if (hour !in 0..23 || minute !in 0..59) return false
-        val targetMinutes = hour * 60 + minute
-
-        // WorkManager runs inexactly; accept the first run within 60 minutes after the chosen time.
-        val elapsedMinutes = currentMinutes - targetMinutes
-        return elapsedMinutes in 0 until DELIVERY_WINDOW_MINUTES
-    }
-
-    private fun showNotification(title: String, body: String, notificationId: Int) {
-        ensureChannel()
-        val intent = PendingIntent.getActivity(
-            applicationContext,
-            notificationId,
-            Intent(applicationContext, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_azkar)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setContentIntent(intent)
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
-
-        try {
-            NotificationManagerCompat.from(applicationContext).notify(notificationId, notification)
-        } catch (_: SecurityException) {
-            // Android 13+ notifications are optional until POST_NOTIFICATIONS is granted.
-        }
-    }
-
-    private fun ensureChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "تذكيرات الأذكار",
-            NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            description = "تذكيرات قابلة للتخصيص للصباح والمساء والنوم والجمعة"
-        }
-        applicationContext.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(channel)
     }
 
     private data class Reminder(
@@ -143,8 +101,68 @@ class NotificationWorker(
         val notificationId: Int
     )
 
-    private companion object {
+    companion object {
         const val CHANNEL_ID = "azkar_reminders"
-        const val DELIVERY_WINDOW_MINUTES = 60
+
+        fun canNotify(context: Context): Boolean {
+            ensureChannel(context)
+            return NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                    context.getSystemService(NotificationManager::class.java)
+                        .getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE)
+        }
+
+        fun showNotification(context: Context, title: String, body: String, notificationId: Int): Boolean {
+            if (!canNotify(context)) return false
+            val intent = PendingIntent.getActivity(
+                context, notificationId, Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_azkar)
+                .setContentTitle(title).setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentIntent(intent).setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT).build()
+            return try {
+                NotificationManagerCompat.from(context).notify(notificationId, notification)
+                true
+            } catch (_: SecurityException) { false }
+        }
+
+        private fun ensureChannel(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(CHANNEL_ID, "تذكيرات الأذكار", NotificationManager.IMPORTANCE_DEFAULT)
+                channel.description = "تذكيرات قابلة للتخصيص للصباح والمساء والنوم والجمعة"
+                context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            }
+        }
+    }
+}
+
+/** A local alarm wakes the reminder check; periodic work remains a fallback. */
+object ReminderScheduler {
+    fun refresh(context: Context) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "AzkarReminderRefresh", ExistingWorkPolicy.APPEND_OR_REPLACE,
+            OneTimeWorkRequestBuilder<NotificationWorker>().build()
+        )
+    }
+
+    fun schedule(context: Context, nextMillis: Long?) {
+        val manager = context.getSystemService(AlarmManager::class.java)
+        val pending = PendingIntent.getBroadcast(context, 1000,
+            Intent(context, ReminderReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        manager.cancel(pending)
+        if (nextMillis != null) {
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMillis, pending)
+        }
+    }
+}
+
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        ReminderScheduler.refresh(context)
     }
 }
