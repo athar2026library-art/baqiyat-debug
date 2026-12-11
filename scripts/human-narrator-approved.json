@@ -169,6 +169,26 @@
     "transcript": "رضيت بالله ربا وبالإسلام دينا وبمحمد صلى الله عليه وسلم نبيا",
     "verification": "automated_exact"
   },
+  "68ccbe72267967bb80a07482c3b4676c6b9f8e04c976cacd9e11e0c4ee3fe1eb": {
+    "audio_sha256": "98e4c47d68ae7757efc87125c3e3049f4c0f764b789c92328527132c774d28cf",
+    "reciter": "قارئ من التسجيلات المقدمة",
+    "redistribution_permission": "Confirmed by project owner in conversation on 2026-12-11 for the supplied recordings",
+    "reviewed_text_sha256": "68ccbe72267967bb80a07482c3b4676c6b9f8e04c976cacd9e11e0c4ee3fe1eb",
+    "reviewer": "Automated exact-transcript comparison of the isolated recording; not a human pronunciation review",
+    "source": "29598.mp4 1458.68s – 1467.48s",
+    "transcript": "أسأل الله العظيم رب العرش العظيم أن يشفيك",
+    "verification": "automated_exact"
+  },
+  "86c5d6450a10d1244eef10632eeb78520f3e3b46779a164af7ea3f34c4e82376": {
+    "audio_sha256": "ae5cf8e5446b286e7b69947789765e8cf57b6961faa09d6e77fde3c3cc7b52c7",
+    "reciter": "أحمد النفيس",
+    "redistribution_permission": "Confirmed by project owner in conversation on 2026-12-11 for the supplied recordings",
+    "reviewed_text_sha256": "86c5d6450a10d1244eef10632eeb78520f3e3b46779a164af7ea3f34c4e82376",
+    "reviewer": "Automated exact-transcript comparison of the isolated recording; not a human pronunciation review",
+    "source": "29597.mp4 20.05s – 25.90s",
+    "transcript": "مطرنا بفضل الله ورحمته",
+    "verification": "automated_exact"
+  },
   "cbc45bd0d201c70b96232578070f5598298aad49ad2df3db2b4e99ded4978d11": {
     "audio_sha256": "2c5910e39d8977e320a92ae3705179ea7176045dc1f8a588dc0d12f9a3173aaf",
     "reciter": "قارئ من التسجيلات المقدمة",
