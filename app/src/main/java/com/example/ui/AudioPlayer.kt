@@ -10,6 +10,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Log
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -152,6 +153,18 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
 
     private fun humanPath(text: String) = "human-narrator/${NarrationText.bundledKey(text)}.m4a"
 
+    private val humanReciters by lazy {
+        runCatching {
+            appContext.assets.open("human-narrator/reciters.json").bufferedReader().use {
+                JSONObject(it.readText())
+            }
+        }.getOrElse { JSONObject() }
+    }
+
+    fun humanNarratorName(text: String): String? =
+        if (hasHumanNarration(text)) humanReciters.optString(NarrationText.bundledKey(text))
+            .takeIf { it.isNotBlank() } ?: "تسجيل بشري" else null
+
     fun hasHumanNarration(text: String): Boolean =
         runCatching { appContext.assets.openFd(humanPath(text)).use { it.length > 0 } }.getOrDefault(false)
 
@@ -162,7 +175,7 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
     fun playFixedNarration(text: String, times: Int, rate: Float, onCompletion: (() -> Unit)? = null) {
         if (hasHumanNarration(text)) {
             playSource(humanPath(text), rate, times, onCompletion, bundled = true)
-            _narrationStatus.value = "الشيخ أحمد النفيس — تسجيل بشري محفوظ"
+            _narrationStatus.value = "${humanNarratorName(text) ?: "تسجيل بشري"} — تسجيل محفوظ"
             return
         }
         if (!hasBundledNarration(text)) {

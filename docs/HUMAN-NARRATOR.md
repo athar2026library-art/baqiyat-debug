@@ -1,6 +1,6 @@
 # Individual human adhkar recordings
 
-Selected human reader: أحمد النفيس. His original morning and evening recordings
+Selected human readers: أحمد النفيس and بدر النفيس (when identified by the supplied file). Other supplied recordings retain a neutral label unless their reader is confirmed. His original morning and evening recordings
 are available on his verified channel:
 - https://www.youtube.com/watch?v=fD4uDIoCn3M
 - https://www.youtube.com/watch?v=rQnNno3Do60
@@ -26,3 +26,5 @@ silently use another voice or relabel synthetic speech as a human recording.
   `audio_sha256` in `scripts/human-narrator-approved.json`.
 - Run `python3 -B scripts/human-narrator.py validate` before commit.
 - Human recordings take priority over other audio only when a matching asset exists.
+
+The owner confirmed permission to redistribute the supplied recordings on 2026-12-11. Each asset retains source and permission metadata; automated exact-transcript checks are explicitly labeled, not treated as human review. Pronunciation and vowel marks still require listening review. The APK uses reciters.json to display the actual attribution.

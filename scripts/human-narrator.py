@@ -4,12 +4,19 @@ import hashlib
 import json
 import re
 import subprocess
+import unicodedata
 from pathlib import Path
 from narrator import ROOT, catalog
 
 ASSETS = ROOT / "app/src/main/assets/human-narrator"
 MANIFEST = ROOT / "scripts/human-narrator-approved.json"
-RECITER = "أحمد النفيس"
+RECITERS = {"أحمد النفيس", "بدر النفيس", "قارئ من التسجيلات المقدمة"}
+RECITER_LABELS = ASSETS / "reciters.json"
+
+def normalized_transcript(value):
+    # Ignore punctuation and vowel diacritics, never reorder or replace letters.
+    text = unicodedata.normalize("NFKC", value).replace("ـ", "").replace("ٱ", "ا")
+    return "".join(c for c in unicodedata.normalize("NFD", text) if c.isalpha())
 
 
 def validate():
@@ -17,16 +24,23 @@ def validate():
     approved = json.loads(MANIFEST.read_text())
     known = catalog()
     actual = {p.stem: p for p in ASSETS.glob("*.m4a")}
+    labels = json.loads(RECITER_LABELS.read_text()) if RECITER_LABELS.exists() else {}
+    if labels != {k: v.get("reciter") for k, v in approved.items()}:
+        raise ValueError("Reciter labels must match reviewed manifest")
     if set(actual) != set(approved):
         raise ValueError("Human recordings must exactly match the reviewed manifest")
     for key, record in approved.items():
         if key not in known or not re.fullmatch(r"[a-f0-9]{64}", key):
             raise ValueError("Unknown or changed text hash: " + key)
-        if record.get("reciter") != RECITER or record.get("reviewed_text_sha256") != key:
+        if record.get("reciter") not in RECITERS or record.get("reviewed_text_sha256") != key:
             raise ValueError("Wrong reciter or unmatched text: " + key)
         for field in ("source", "reviewer", "redistribution_permission"):
             if not isinstance(record.get(field), str) or not record[field].strip():
                 raise ValueError(f"Missing {field}: {key}")
+        if record.get("verification") == "automated_exact":
+            transcript = record.get("transcript")
+            if not isinstance(transcript, str) or not normalized_transcript(transcript) or normalized_transcript(transcript) != normalized_transcript(known[key]["text"]):
+                raise ValueError("Automated transcript does not match text: " + key)
         if hashlib.sha256(actual[key].read_bytes()).hexdigest() != record.get("audio_sha256"):
             raise ValueError("Audio hash mismatch: " + key)
     print(f"{len(actual)} human recordings approved")

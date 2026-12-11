@@ -56,7 +56,7 @@ private fun Color.animatedTo(spec: AnimationSpec<Color>): Color =
 
 @Composable
 private fun animatedPalette(target: BaqiyatPalette): BaqiyatPalette {
-    val spec: AnimationSpec<Color> = if (rememberMotionEnabled()) tween(500) else snap()
+    val spec: AnimationSpec<Color> = if (rememberMotionEnabled()) tween(240) else snap()
     return target.copy(
         background = target.background.animatedTo(spec),
         backgroundDeep = target.backgroundDeep.animatedTo(spec),
