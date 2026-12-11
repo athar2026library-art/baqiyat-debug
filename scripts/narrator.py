@@ -74,6 +74,7 @@ def preserve_marks(original, predicted):
 
 def generate(out):
     import numpy as np
+    import imageio_ffmpeg
     import onnxruntime as ort
     from huggingface_hub import snapshot_download
     frontend = snapshot_download(FRONTEND, repo_type="space", revision="e342d3b297215bb3d56c01e2f0f63a13406dea72",
@@ -133,7 +134,7 @@ def generate(out):
             audio = np.concatenate(waves[:-1])
             audio *= .85 / np.abs(audio).max()
             target = out / (sha + ".mp3")
-            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "f32le",
+            subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y", "-f", "f32le",
                             "-ar", str(rate), "-ac", "1", "-i", "pipe:0", "-codec:a", "libmp3lame",
                             "-b:a", "64k", str(target)], input=audio.astype("<f4").tobytes(), check=True)
             records[sha] = {**row, "status": "draft", "read_text": spoken,
