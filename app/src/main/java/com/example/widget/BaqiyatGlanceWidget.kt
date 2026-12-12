@@ -28,6 +28,10 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.example.MainActivity
 import com.example.data.ProgressRepository
+import com.example.data.RecordedAzkar
+import com.example.ui.screens.hijriDateLabel
+import kotlinx.coroutines.flow.first
+import java.util.Calendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -57,7 +61,16 @@ class BaqiyatGlanceWidget : GlanceAppWidget() {
             val repo = ProgressRepository.getInstance(context)
             val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             val progress = repo.getTodayProgressSync(date)
+            val calendar = Calendar.getInstance()
+            calendar.add(Calendar.DAY_OF_YEAR, -6)
+            val firstDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(calendar.time)
+            val week = repo.getRecentProgress().first().filter { it.date in firstDate..date }
+            val daily = listOf("sabah" to (progress?.completedSabah == true), "masaa" to (progress?.completedMasaa == true), "sleep" to (progress?.completedSleep == true))
+                .filter { RecordedAzkar.available(it.first) }
             WidgetSummary(
+                completed = daily.count { it.second },
+                total = daily.size,
+                weekDays = week.count { it.completedSabah || it.completedMasaa || it.completedSleep || it.totalTasbeeh > 0 },
                 sabahDone = progress?.completedSabah == true,
                 masaaDone = progress?.completedMasaa == true,
                 tasbeeh = progress?.totalTasbeeh ?: 0
@@ -69,6 +82,9 @@ class BaqiyatGlanceWidget : GlanceAppWidget() {
 }
 
 data class WidgetSummary(
+    val completed: Int = 0,
+    val total: Int = 0,
+    val weekDays: Int = 0,
     val sabahDone: Boolean = false,
     val masaaDone: Boolean = false,
     val tasbeeh: Int = 0
@@ -93,41 +109,25 @@ private fun WidgetContent(summary: WidgetSummary) {
                 color = GlanceTheme.colors.primary
             )
         )
-        Spacer(GlanceModifier.height(12.dp))
-        Row(modifier = GlanceModifier.fillMaxWidth()) {
-            StatusChip("صباح", summary.sabahDone)
-            Spacer(GlanceModifier.width(8.dp))
-            StatusChip("مساء", summary.masaaDone)
-        }
-        Spacer(GlanceModifier.height(10.dp))
         Text(
-            text = "التسبيح اليوم: ${summary.tasbeeh}",
-            style = TextStyle(
-                fontSize = 14.sp,
-                color = GlanceTheme.colors.onSurface
-            )
+            text = hijriDateLabel(),
+            style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.primary)
+        )
+        Text(
+            text = SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("ar")).format(Date()),
+            style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant)
         )
         Spacer(GlanceModifier.height(6.dp))
         Text(
-            text = "اضغط لفتح التطبيق",
-            style = TextStyle(
-                fontSize = 11.sp,
-                color = GlanceTheme.colors.onSurfaceVariant
-            )
+            text = "ورد اليوم: ${summary.completed} من ${summary.total} · ${summary.tasbeeh} ذكرًا",
+            style = TextStyle(fontSize = 13.sp, color = GlanceTheme.colors.onSurface)
         )
-    }
-}
+        Text(
+            text = "آخر أسبوع: ${summary.weekDays} من 7 أيام",
+            style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant)
+        )
 
-@Composable
-private fun StatusChip(label: String, done: Boolean) {
-    Text(
-        text = if (done) "$label ✓" else "$label ○",
-        style = TextStyle(
-            fontWeight = FontWeight.Medium,
-            fontSize = 13.sp,
-            color = if (done) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant
-        )
-    )
+    }
 }
 
 class BaqiyatGlanceWidgetReceiver : GlanceAppWidgetReceiver() {

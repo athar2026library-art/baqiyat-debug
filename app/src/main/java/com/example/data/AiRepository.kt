@@ -77,10 +77,21 @@ class AiRepository(@Suppress("UNUSED_PARAMETER") context: Context? = null) {
         val input = ArabicText.normalize(rawInput.trim().take(MAX_INPUT_CHARS))
         if (input.length < 2) return AiReply("اكتب سؤالك أو صف ما تحتاج إليه من ذكر.")
         val topic = knownTopic ?: findTopic(input)
+        // A travel request needs the actual complete sourced supplication, not just
+        // the generic recorded basmala. Text-only when no exact audio is approved.
+        if (topic?.id == "travel") {
+            val item = HisnAlMuslimData.items.first { it.id == 300242 }
+            val recording = RecordedAzkar.byId(item.id)
+            return AiReply(buildString {
+                appendLine("أذكار السفر")
+                appendLine("1. ${item.text}")
+                appendLine("المصدر: ${item.source}")
+                append(if (recording == null) "متاح للقراءة فقط؛ لا يوجد تسجيل مطابق." else "من الأذكار المحلية، دون اتصال.")
+            }, listOfNotNull(recording))
+        }
         val matches = knownMatches ?: selectMatches(input, topic)
         if (matches.isEmpty()) {
-            val available = RecordedAzkar.categories.joinToString("، ") { it.title }
-            return AiReply("لم أجد تطابقًا في قاعدة الأذكار المحلية بتسجيل بشري معتمد. الأقسام المتاحة: $available.")
+            return AiReply("لم أجد تطابقًا في قاعدة الأذكار المحلية. جرّب طلبًا آخر.")
         }
         val heading = topic?.title ?: "أقرب الأذكار الموجودة في التطبيق"
         return AiReply(buildString {
@@ -88,13 +99,12 @@ class AiRepository(@Suppress("UNUSED_PARAMETER") context: Context? = null) {
             appendLine()
             matches.forEachIndexed { index, item ->
                 appendLine("${index + 1}. ${item.text}")
-                appendLine("التكرار: ${item.repeatCount}")
+                if (item.repeatCount > 1) appendLine("التكرار: ${item.repeatCount}")
                 if (item.source.isNotBlank()) appendLine("المصدر: ${item.source}")
-                if (item.fadl.isNotBlank()) appendLine("ملاحظة: ${item.fadl}")
                 if (index != matches.lastIndex) appendLine()
             }
             appendLine()
-            append("الإجابة مستخرجة محليًا من بيانات التطبيق، دون اتصال بالإنترنت. تحقّق من المصدر عند الحاجة، وهذه ليست فتوى.")
+            append("من الأذكار المحلية، دون اتصال.")
         }, matches)
     }
 
@@ -161,7 +171,7 @@ class AiRepository(@Suppress("UNUSED_PARAMETER") context: Context? = null) {
 
     private companion object {
         const val MAX_INPUT_CHARS = 500
-        const val MAX_RESULTS = 3
+        const val MAX_RESULTS = 2
         val STOP_WORDS = setOf(
             "هل", "كيف", "ماذا", "ما", "متى", "اين", "هذا", "هذه",
             "من", "الى", "على", "عن", "عند", "لي", "انا", "اريد",

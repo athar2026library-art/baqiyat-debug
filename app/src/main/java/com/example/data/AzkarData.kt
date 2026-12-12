@@ -84,7 +84,7 @@ object AzkarData {
         return (bookItems + existing).filter(predicate).distinctBy { ArabicText.normalize(it.text) }
     }
 
-    private fun categoryForHisnChapter(order: Int): String = when {
+    internal fun categoryForHisnChapter(order: Int): String = when {
         order == 1 -> "waking"
         order in 2..5 -> "clothing"
         order in 6..7 -> "toilet"

@@ -172,14 +172,14 @@ class AudioPlayer(context: Context, enableTts: Boolean = false) : TextToSpeech.O
         runCatching { appContext.assets.openFd(bundledPath(text)).use { it.length > 0 } }.getOrDefault(false)
 
     /** The public catalog never falls back to synthetic or unrelated chapter audio. */
-    fun playHumanNarration(text: String, times: Int, rate: Float, onCompletion: (() -> Unit)? = null) {
+    fun playHumanNarration(text: String, times: Int, rate: Float, onCompletion: (() -> Unit)? = null, onRepetition: (() -> Unit)? = null) {
         if (!hasHumanNarration(text)) {
             stop()
             _narrationStatus.value = null
             _error.value = "لا يوجد تسجيل بشري معتمد لهذا النص."
             return
         }
-        playSource(humanPath(text), rate, times, onCompletion, bundled = true)
+        playSource(humanPath(text), rate, times, onCompletion, bundled = true, onRepetition = onRepetition)
         _narrationStatus.value = "${humanNarratorName(text) ?: "تسجيل بشري"} — تسجيل محفوظ"
     }
 
@@ -316,7 +316,7 @@ class AudioPlayer(context: Context, enableTts: Boolean = false) : TextToSpeech.O
         playSource(cachedFile?.absolutePath ?: url.trim(), speed, repetitions, onCompletion)
     }
 
-    private fun playSource(source: String, speed: Float, repetitions: Int, onCompletion: (() -> Unit)?, bundled: Boolean = false) {
+    private fun playSource(source: String, speed: Float, repetitions: Int, onCompletion: (() -> Unit)?, bundled: Boolean = false, onRepetition: (() -> Unit)? = null) {
         stop()
         _error.value = null
         _isPlaying.value = true
@@ -352,6 +352,8 @@ class AudioPlayer(context: Context, enableTts: Boolean = false) : TextToSpeech.O
                 runCatching { prepared.start() }.onFailure { finishRecording(generation, prepared, false) }
             }
             player.setOnCompletionListener { completed ->
+                if (generation != mediaGeneration || mediaPlayer !== completed) return@setOnCompletionListener
+                onRepetition?.invoke()
                 if (generation != mediaGeneration || mediaPlayer !== completed) return@setOnCompletionListener
                 if (recordingRepeatsRemaining > 1) {
                     recordingRepeatsRemaining--

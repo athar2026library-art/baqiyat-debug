@@ -55,7 +55,6 @@ fun AiServicesScreen(
     val audioPlayer = remember(context.applicationContext) { AudioPlayer(context.applicationContext) }
     val isAudioPlaying by audioPlayer.isPlaying.collectAsStateWithLifecycle()
     val audioError by audioPlayer.error.collectAsStateWithLifecycle()
-    val narrationStatus by audioPlayer.narrationStatus.collectAsStateWithLifecycle()
     var activeRecording by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
     DisposableEffect(audioPlayer) {
@@ -95,7 +94,7 @@ fun AiServicesScreen(
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+        if (messages.isNotEmpty()) listState.scrollToItem(messages.lastIndex)
     }
 
     LaunchedEffect(Unit) {
@@ -157,15 +156,15 @@ fun AiServicesScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp)
-                            .navigationBarsPadding(),
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .navigationBarsPadding().imePadding(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedTextField(
                             value = inputText,
                             onValueChange = { inputText = it.take(500) },
                             modifier = Modifier.weight(1f),
-                            placeholder = { Text("اسأل أو اطلب إجراءً...") },
+                            placeholder = { Text("اسأل عن ذكر أو دعاء") },
                             maxLines = 3,
                             shape = RoundedCornerShape(20.dp)
                         )
@@ -209,7 +208,6 @@ fun AiServicesScreen(
             contentPadding = PaddingValues(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            narrationStatus?.let { status -> item { Text(status, style = MaterialTheme.typography.bodySmall) } }
             audioError?.let { error ->
                 item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
@@ -317,17 +315,17 @@ fun ChatBubble(
             shape = shape,
             colors = CardDefaults.cardColors(containerColor = bubbleColor),
             elevation = CardDefaults.cardElevation(defaultElevation = if (message.isUser) 0.dp else 1.dp),
-            modifier = Modifier.widthIn(max = 300.dp)
+            modifier = if (message.isUser) Modifier.fillMaxWidth(0.85f) else Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(14.dp)) {
                 if (message.isLoading) {
                     ThinkingIndicator()
                 } else {
                     Text(
                         text = message.text,
                         color = textColor,
-                        fontSize = 16.sp,
-                        lineHeight = 24.sp
+                        fontSize = 15.sp,
+                        lineHeight = 23.sp
                     )
                     if (!message.isUser && !message.isLoading && message.recordings.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
@@ -336,13 +334,13 @@ fun ChatBubble(
                             TextButton(onClick = { onPlay(zekr) }) {
                                 Icon(if (playing) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (playing) "إيقاف الذكر ${index + 1}" else "استماع للذكر ${index + 1}")
+                                Text(if (playing) "إيقاف" else if (message.recordings.size == 1) "استماع" else "استماع ${index + 1}")
                             }
                         }
                         TextButton(onClick = onSave, enabled = !isSaved) {
                             Icon(if (isSaved) Icons.Default.Check else Icons.Default.BookmarkAdd, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text(if (isSaved) "محفوظ في أذكاري" else "أضف إلى أذكاري")
+                            Text(if (isSaved) "محفوظ في أذكاري" else "حفظ في أذكاري")
                         }
                     }
                 }

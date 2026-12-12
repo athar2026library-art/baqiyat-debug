@@ -9,7 +9,7 @@ class RecordedAzkarTest {
         val visible = RecordedAzkar.all()
         assertTrue(visible.isNotEmpty())
         assertTrue(visible.size < AzkarData.all().size)
-        assertEquals(RecordedKeys.hashes, visible.map { NarrationText.bundledKey(it.text) }.toSet())
+        assertTrue(RecordedKeys.hashes.containsAll(visible.map { NarrationText.bundledKey(it.text) }))
         for (category in CategoryDefaults.builtIn) {
             val entries = RecordedAzkar.forCategory(category.id)
             assertEquals(entries.isNotEmpty(), RecordedAzkar.categories.any { it.id == category.id })
@@ -28,6 +28,14 @@ class RecordedAzkarTest {
         assertTrue(RecordedAzkar.fromSavedReply("1. ${missing.text}").isEmpty())
         assertEquals(listOf(recorded.id), RecordedAzkar.resolveWird(CustomWird("id", "قديم", listOf(missing.id, recorded.id))).map { it.id })
         assertNull(RecordedAzkar.byId(missing.id))
+    }
+
+    @Test fun removedCategoriesStayHiddenAcrossEntryPoints() {
+        for (category in listOf("food", "clothing", "hisn_002", "hisn_070")) {
+            assertTrue(RecordedAzkar.forCategory(category).isEmpty())
+            assertFalse(RecordedAzkar.categories.any { it.id == category })
+        }
+        assertTrue(RecordedAzkar.all().none { it.category in setOf("food", "clothing", "hisn_002", "hisn_070") })
     }
 
     @Test fun topicSearchIncludesRecordedBookChapters() {

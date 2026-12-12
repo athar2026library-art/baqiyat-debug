@@ -43,36 +43,37 @@ class NotificationWorker(
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val isFriday = now.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
 
+        val progress = com.example.data.ProgressRepository.getInstance(applicationContext).getTodayProgressSync(today)
         val reminders = listOf(
             Reminder(
                 category = "sabah",
                 enabled = settings.remindSabahFlow.first(),
                 time = settings.reminderSabahTimeFlow.first(),
-                title = "🌤️ أذكار الصباح",
-                body = "حان وقت أذكار الصباح. ابدأ يومك بذكر الله.",
+                title = "صباحٌ مطمئن",
+                body = "خذ لحظات هادئة مع أذكار الصباح. ابدأ وردك عندما يناسبك.",
                 notificationId = 1001
             ),
             Reminder(
                 category = "masaa",
                 enabled = settings.remindMasaaFlow.first(),
                 time = settings.reminderMasaaTimeFlow.first(),
-                title = "🌙 أذكار المساء",
-                body = "حان وقت أذكار المساء. اختم يومك بذكر الله.",
+                title = "مساؤك ذكر وسكينة",
+                body = "تذكير لطيف بأذكار المساء. يمكنك المتابعة الآن أو التأجيل.",
                 notificationId = 1002
             ),
             Reminder(
                 category = "sleep",
                 enabled = settings.remindSleepFlow.first(),
                 time = settings.reminderSleepTimeFlow.first(),
-                title = "🌙 أذكار ما قبل النوم",
-                body = "اختم يومك بذكر الله قبل النوم.",
+                title = "لحظات قبل النوم",
+                body = "اختم يومك بأذكار النوم على مهل.",
                 notificationId = 1003
             ),
             Reminder(
                 category = "friday",
                 enabled = settings.remindFridayFlow.first(),
                 time = settings.reminderFridayTimeFlow.first(),
-                title = "🕌 تذكير الجمعة",
+                title = "تذكير الجمعة",
                 body = "تذكّر الإكثار من الصلاة على النبي ﷺ يوم الجمعة.",
                 notificationId = 1004
             )
@@ -90,6 +91,17 @@ class NotificationWorker(
                 continue
             }
             ReminderClock.next(now, reminder.time, reminder.category == "friday")?.let(candidates::add)
+            val completed = when (reminder.category) {
+                "sabah" -> progress?.completedSabah == true
+                "masaa" -> progress?.completedMasaa == true
+                "sleep" -> progress?.completedSleep == true
+                else -> false
+            }
+            if (completed) {
+                CustomReminders.clearSnooze(applicationContext, reminder.notificationId)
+                NotificationManagerCompat.from(applicationContext).cancel(reminder.notificationId)
+                continue
+            }
             val snooze = CustomReminders.snoozeAt(applicationContext, reminder.notificationId)
             if (snooze > millis) { candidates.add(snooze); continue }
             if (!canNotify(applicationContext)) continue
@@ -167,7 +179,8 @@ class NotificationWorker(
                 .setDefaults(if (channelId == SILENT_CHANNEL) 0 else NotificationCompat.DEFAULT_SOUND)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             if (snoozable) {
-                for (minutes in listOf(10, 30, 60)) {
+                builder.addAction(0, if (notificationId in 1001..1003) "ابدأ الذكر" else "فتح", intent)
+                for (minutes in listOf(10, 30)) {
                     val action = Intent(context, ReminderReceiver::class.java).apply {
                         this.action = "com.example.SNOOZE"
                         putExtra("reminder_id", notificationId)

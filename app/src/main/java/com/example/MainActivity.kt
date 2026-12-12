@@ -62,6 +62,10 @@ import java.util.concurrent.TimeUnit
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import androidx.glance.appwidget.updateAll
+import com.example.widget.BaqiyatGlanceWidget
 
 class MainActivity : ComponentActivity() {
     private var pendingReminderId by mutableStateOf<Int?>(null)
@@ -99,6 +103,12 @@ class MainActivity : ComponentActivity() {
         }
 
         val progressRepository = ProgressRepository.getInstance(applicationContext)
+        lifecycleScope.launch {
+            progressRepository.getTodayProgress().collectLatest {
+                delay(800L)
+                runCatching { BaqiyatGlanceWidget().updateAll(applicationContext) }
+            }
+        }
         val settingsRepository = SettingsRepository(applicationContext.dataStore)
         val aiRepository = AiRepository(applicationContext)
         val authRepository = AuthRepository(this)

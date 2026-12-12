@@ -31,9 +31,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
+import java.util.Calendar
+import com.example.ui.ReminderClock
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,20 +76,51 @@ fun HomeScreen(
 ) {
     val lastReadCategory by viewModel.lastReadCategory.collectAsStateWithLifecycle()
     val lastReadIndex by viewModel.lastReadIndex.collectAsStateWithLifecycle()
+    val lastReadRemaining by viewModel.lastReadRemaining.collectAsStateWithLifecycle()
     val recentProgress by viewModel.recentProgress.collectAsStateWithLifecycle()
     val todayProgress by viewModel.todayProgress.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
-    val categorySize = RecordedAzkar.forCategory(lastReadCategory).size
-    val isWirdActive = lastReadCategory.isNotEmpty() && lastReadIndex < categorySize
-    val gregorian = remember {
-        SimpleDateFormat("EEEE، d MMMM", Locale.forLanguageTag("ar")).format(Date())
+    val activeItems = remember(lastReadCategory) { RecordedAzkar.forCategory(lastReadCategory) }
+    val categorySize = activeItems.size
+    val isWirdActive = lastReadCategory.isNotEmpty() && lastReadIndex in activeItems.indices
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) { value = System.currentTimeMillis(); delay(30_000L) }
     }
-    val hijri = remember { hijriDateLabel() }
-    val completedToday = (todayProgress?.completedSabah == true) || (todayProgress?.completedMasaa == true)
+    val gregorian = remember(now) {
+        SimpleDateFormat("EEEE، d MMMM yyyy", Locale.forLanguageTag("ar")).format(Date(now))
+    }
+    val hijri = remember(now) { hijriDateLabel(now) }
     val sabahDone = todayProgress?.completedSabah == true
     val masaaDone = todayProgress?.completedMasaa == true
-    val tasbeehToday = todayProgress?.totalTasbeeh ?: 0
-    val totalTasbeeh = remember(recentProgress) { recentProgress.sumOf { it.totalTasbeeh } }
+    val sleepDone = todayProgress?.completedSleep == true
+    val remindSabah by viewModel.remindSabah.collectAsStateWithLifecycle()
+    val remindMasaa by viewModel.remindMasaa.collectAsStateWithLifecycle()
+    val remindSleep by viewModel.remindSleep.collectAsStateWithLifecycle()
+    val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
+    val sabahTime by viewModel.reminderSabahTime.collectAsStateWithLifecycle()
+    val masaaTime by viewModel.reminderMasaaTime.collectAsStateWithLifecycle()
+    val sleepTime by viewModel.reminderSleepTime.collectAsStateWithLifecycle()
+    val daily = listOf(
+        Triple("sabah", "الصباح", sabahDone),
+        Triple("masaa", "المساء", masaaDone),
+        Triple("sleep", "النوم", sleepDone)
+    ).filter { RecordedAzkar.available(it.first) }
+    val doneCount = daily.count { it.third }
+    val calendar = Calendar.getInstance().apply { timeInMillis = now }
+    val todayDate = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    val weekDates = (0..6).map { offset ->
+        todayDate.format((calendar.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -offset) }.time)
+    }.toSet()
+    val weekProgress = recentProgress.filter { it.date in weekDates }
+    val weekCount = weekProgress.count { it.completedSabah || it.completedMasaa || it.completedSleep || it.totalTasbeeh > 0 }
+    val weekTasbeeh = weekProgress.sumOf { it.totalTasbeeh }
+    val nextReminder = if (notificationsEnabled) listOf(
+        Triple("sabah", remindSabah && !sabahDone, sabahTime),
+        Triple("masaa", remindMasaa && !masaaDone, masaaTime),
+        Triple("sleep", remindSleep && !sleepDone, sleepTime)
+    ).filter { it.second && RecordedAzkar.available(it.first) }
+        .mapNotNull { (category, _, time) -> ReminderClock.next(calendar, time, false)?.let { category to it } }
+        .minByOrNull { it.second } else null
     val p = Baqiyat.colors
 
     Scaffold(
@@ -106,14 +142,52 @@ fun HomeScreen(
                 Column(Modifier.weight(1f)) {
                     Text("السلام عليكم ورحمة الله", style = MaterialTheme.typography.headlineSmall)
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(gregorian, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(hijri, style = MaterialTheme.typography.bodySmall, color = p.accent)
+
                 }
                 IconButton(onClick = onNavigateToSearch) {
                     Icon(Icons.Default.Search, contentDescription = "بحث في الأذكار", tint = p.primary)
                 }
             }
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                Text(hijri, style = MaterialTheme.typography.titleLarge, color = p.accent)
+                Text(gregorian, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(14.dp))
+                Text("ورد اليوم · $doneCount من ${daily.size}", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { if (daily.isEmpty()) 0f else doneCount.toFloat() / daily.size },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    daily.forEach { (id, label, done) ->
+                        androidx.compose.material3.TextButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = { onNavigateToAzkar(id) },
+                            contentPadding = PaddingValues(4.dp)
+                        ) {
+                            Text(if (done) "$label ✓" else label, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+                nextReminder?.let { (category, timestamp) ->
+                    val minutes = ((timestamp - now + 59_999L) / 60_000L).coerceAtLeast(0)
+                    Text(
+                        "التذكير المجدول القادم: ${AzkarData.titleFor(category)} · بعد ${minutes / 60} س ${minutes % 60} د",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            GlassCard(Modifier.fillMaxWidth(), onClick = onNavigateToJourney, clickLabel = "تقرير الأسبوع") {
+                Text("آخر 7 أيام", style = MaterialTheme.typography.titleMedium)
+                Text("$weekCount من 7 أيام نشطة · $weekTasbeeh ذكرًا مسجّلًا",
+                    style = MaterialTheme.typography.bodyMedium, color = p.primary)
+                Text("عرض التقرير", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onNavigateToReminders, modifier = Modifier.weight(1f)) {
@@ -125,15 +199,6 @@ fun HomeScreen(
                     Text("المساعد")
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            DailyChallengeCard(
-                sabahDone = sabahDone,
-                masaaDone = masaaDone,
-                tasbeehToday = tasbeehToday,
-                onOpenSabah = { onNavigateToAzkar("sabah") },
-                onOpenMasaa = { onNavigateToAzkar("masaa") }
-            )
 
             if (isWirdActive) {
                 Spacer(modifier = Modifier.height(16.dp))
@@ -155,7 +220,7 @@ fun HomeScreen(
                             Text("متابعة من حيث توقفت", style = MaterialTheme.typography.titleMedium, color = p.primary)
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                "${AzkarData.titleFor(lastReadCategory)} · الذكر ${lastReadIndex + 1} من $categorySize",
+                                "${AzkarData.titleFor(lastReadCategory)} · متبقٍ ${categorySize - lastReadIndex} أذكار · ${lastReadRemaining.coerceAtLeast(1) + activeItems.drop(lastReadIndex + 1).sumOf { it.repeatCount }} تكرارًا",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -188,42 +253,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-            Text("لمحة عن إنجازك", style = MaterialTheme.typography.titleLarge)
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatCard(Modifier.weight(1f), "$totalTasbeeh", "تسبيحة", Icons.Default.AutoAwesome)
-                StatCard(Modifier.weight(1f), if (completedToday) "مكتمل" else "ابدأ الآن", "ورد اليوم", Icons.Default.SelfImprovement)
-            }
             Spacer(modifier = Modifier.height(96.dp))
-        }
-    }
-}
-
-@Composable
-private fun DailyChallengeCard(
-    sabahDone: Boolean,
-    masaaDone: Boolean,
-    tasbeehToday: Int,
-    onOpenSabah: () -> Unit,
-    onOpenMasaa: () -> Unit
-) {
-    val sabahAvailable = RecordedAzkar.available("sabah")
-    val masaaAvailable = RecordedAzkar.available("masaa")
-    val both = (!sabahAvailable || sabahDone) && (!masaaAvailable || masaaDone)
-    GlassCard(Modifier.fillMaxWidth()) {
-        Text("تحدي اليوم", style = MaterialTheme.typography.titleMedium, color = Baqiyat.colors.primary)
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            if (both) "أحسنت — أكملت الأذكار اليومية المتاحة." else "أكمل الأذكار اليومية المتاحة لتحصل على نجمة اليوم.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (sabahAvailable) BaqiyatChip(if (sabahDone) "الصباح ✓" else "الصباح", selected = sabahDone, onClick = onOpenSabah)
-            if (masaaAvailable) BaqiyatChip(if (masaaDone) "المساء ✓" else "المساء", selected = masaaDone, onClick = onOpenMasaa)
-            BaqiyatChip("$tasbeehToday تسبيحة", enabled = false)
         }
     }
 }
@@ -257,23 +287,8 @@ private fun WirdCard(modifier: Modifier, title: String, subtitle: String, icon: 
     }
 }
 
-@Composable
-private fun StatCard(modifier: Modifier, value: String, label: String, icon: ImageVector) {
-    val p = Baqiyat.colors
-    GlassCard(modifier, shape = RoundedCornerShape(24.dp), contentPadding = PaddingValues(16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(26.dp), tint = p.accent)
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(value, style = MaterialTheme.typography.titleMedium, color = p.primary)
-                Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-private fun hijriDateLabel(): String {
-    val cal = IslamicCalendar()
+internal fun hijriDateLabel(now: Long = System.currentTimeMillis()): String {
+    val cal = IslamicCalendar().apply { timeInMillis = now }
     val day = cal.get(IslamicCalendar.DAY_OF_MONTH)
     val month = cal.get(IslamicCalendar.MONTH)
     val year = cal.get(IslamicCalendar.YEAR)

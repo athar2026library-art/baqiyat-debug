@@ -119,8 +119,6 @@ fun AzkarScreen(
     }
     val isPlaying by audioPlayer.isPlaying.collectAsStateWithLifecycle()
     val playbackError by audioPlayer.error.collectAsStateWithLifecycle()
-    val narrationStatus by audioPlayer.narrationStatus.collectAsStateWithLifecycle()
-    val coroutineScope = rememberCoroutineScope()
 
     DisposableEffect(audioPlayer) {
         onDispose {
@@ -252,19 +250,29 @@ fun AzkarScreen(
     }
 
     val currentZekr = azkarList[currentIndex]
-    val humanNarratorName = remember(currentZekr.text) { audioPlayer.humanNarratorName(currentZekr.text) }
-    val playCurrentZekr: (Int, Boolean) -> Unit = { repetitions, autoAdvance ->
+    val advance = {
+        showBottomSheet = false
+        countRemaining = azkarList.getOrNull(currentIndex + 1)?.repeatCount ?: 0
+        currentIndex++
+    }
+    val playCurrentZekr: () -> Unit = {
         val itemIndex = currentIndex
-        val onComplete: (() -> Unit)? = if (autoAdvance) {
-            {
-                if (currentIndex == itemIndex) {
-                    countRemaining = azkarList.getOrNull(itemIndex + 1)?.repeatCount ?: 0
-                    currentIndex++
+        if (countRemaining > 0) {
+            audioPlayer.playHumanNarration(
+                currentZekr.text, countRemaining, audioSpeed,
+                onCompletion = {
+                    if (currentIndex == itemIndex && countRemaining == 0) advance()
+                },
+                onRepetition = {
+                    if (currentIndex == itemIndex && countRemaining > 0) {
+                        countRemaining--
+                        // Listening progress is recorded only after a completed clip.
+                        viewModel.addTasbeeh(1)
+                        if (isVibrationEnabled && countRemaining == 0) vibrateCompletion(context)
+                    }
                 }
-            }
-        } else null
-
-        audioPlayer.playHumanNarration(currentZekr.text, repetitions, audioSpeed, onComplete)
+            )
+        }
     }
     val completedItems = currentIndex +
         ((currentZekr.repeatCount - countRemaining).toFloat() / currentZekr.repeatCount.coerceAtLeast(1))
@@ -273,28 +281,21 @@ fun AzkarScreen(
     LaunchedEffect(currentIndex, autoPlayEnabled, commandAutoPlay, autoPaused) {
         if (isInitialized && !autoPaused && (autoPlayEnabled || commandAutoPlay)) {
             delay(350)
-            if (!autoPaused) playCurrentZekr(countRemaining.coerceAtLeast(1), true)
+            if (!autoPaused && !audioPlayer.isPlaying.value) playCurrentZekr()
         }
     }
 
     val onDecrement = {
-        if (countRemaining > 0) {
+        if (countRemaining > 0 && !audioPlayer.isPlaying.value) {
             countRemaining--
             viewModel.addTasbeeh(1)
             if (isVibrationEnabled) vibrateLight(context)
             if (countRemaining == 0) {
                 if (isVibrationEnabled) vibrateCompletion(context)
-                val itemIndex = currentIndex
-                audioPlayer.stop()
-                coroutineScope.launch {
-                    delay(if (autoPlayEnabled) 1200 else 300)
-                    if (currentIndex == itemIndex && countRemaining == 0) {
-                        countRemaining = azkarList.getOrNull(itemIndex + 1)?.repeatCount ?: 0
-                        currentIndex++
-                    }
-                }
+                advance()
             }
         }
+        Unit
     }
 
     Scaffold(
@@ -320,12 +321,6 @@ fun AzkarScreen(
                             },
                             label = { Text(if (!autoPaused && (autoPlayEnabled || commandAutoPlay)) "تلقائي" else "يدوي", fontSize = 12.sp) }
                         )
-                        TextButton(onClick = { viewModel.setFontSize((fontSize - 2f).coerceAtLeast(16f)) }) {
-                            Text("A-", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        }
-                        TextButton(onClick = { viewModel.setFontSize((fontSize + 2f).coerceAtMost(48f)) }) {
-                            Text("A+", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
                 )
@@ -351,86 +346,71 @@ fun AzkarScreen(
             }
         },
         bottomBar = {
-            Surface(color = androidx.compose.ui.graphics.Color.Transparent) {
+            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                        .navigationBarsPadding()
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilledTonalIconButton(onClick = {
-                            autoPaused = true
-                            commandAutoPlay = false
-                            if (isPlaying) audioPlayer.stop() else playCurrentZekr(1, false)
-                        }) {
-                            Icon(
-                                if (isPlaying) Icons.Default.Stop else Icons.Default.VolumeUp,
-                                contentDescription = if (isPlaying) "إيقاف" else "استماع"
-                            )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                if (isPlaying) {
+                                    autoPaused = true
+                                    commandAutoPlay = false
+                                    audioPlayer.stop()
+                                } else {
+                                    playCurrentZekr()
+                                }
+                            }
+                        ) {
+                            Icon(if (isPlaying) Icons.Default.Stop else Icons.Default.VolumeUp, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isPlaying) "إيقاف الصوت" else "استماع")
                         }
-                        FilledTonalIconButton(onClick = { autoPaused = true; playCurrentZekr(3, false) }) {
-                            Icon(Icons.Default.Repeat, contentDescription = "تكرار 3 مرات")
-                        }
-                        FilledTonalIconButton(onClick = { autoPaused = true; playCurrentZekr(5, false) }) {
-                            Icon(Icons.Default.RepeatOne, contentDescription = "تكرار 5 مرات")
+                        OutlinedButton(
+                            onClick = { showBottomSheet = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Info, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("الفضل والمصدر")
                         }
                     }
-                    narrationStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     playbackError?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
-                    Text(
-                        if (humanNarratorName != null) "$humanNarratorName — تسجيل بشري يعمل دون الإنترنت."
-                        else "تعذّر فتح التسجيل المعتمد.",
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(onClick = {
-                            if (currentIndex > 0) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            modifier = Modifier.weight(1f),
+                            enabled = currentIndex > 0,
+                            onClick = {
                                 audioPlayer.stop()
-                                countRemaining = azkarList[currentIndex - 1].repeatCount
                                 currentIndex--
+                                countRemaining = azkarList[currentIndex].repeatCount
                             }
-                        }, enabled = currentIndex > 0) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
-                            Spacer(Modifier.width(4.dp))
-                            Text("السابق")
-                        }
-                        TextButton(onClick = {
-                            countRemaining = currentZekr.repeatCount
-                            if (isVibrationEnabled) vibrateLight(context)
-                        }) {
-                            Icon(Icons.Default.Refresh, contentDescription = null)
+                        ) { Text("السابق") }
+                        TextButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                autoPaused = true
+                                commandAutoPlay = false
+                                audioPlayer.stop()
+                                countRemaining = currentZekr.repeatCount
+                            }
+                        ) {
+                            Icon(Icons.Default.Refresh, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("إعادة")
                         }
-                        IconButton(onClick = { showBottomSheet = true }) {
-                            Icon(Icons.Default.Info, contentDescription = "معلومات", tint = MaterialTheme.colorScheme.primary)
-                        }
-                        TextButton(onClick = {
-                            if (currentIndex < azkarList.size - 1) {
+                        TextButton(
+                            modifier = Modifier.weight(1f),
+                            enabled = currentIndex < azkarList.lastIndex,
+                            onClick = {
                                 audioPlayer.stop()
-                                countRemaining = azkarList[currentIndex + 1].repeatCount
-                                currentIndex++
+                                advance()
                             }
-                        }, enabled = currentIndex < azkarList.size - 1) {
-                            Text("التالي")
-                            Spacer(Modifier.width(4.dp))
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                        }
+                        ) { Text("التالي") }
                     }
                 }
             }
@@ -452,7 +432,7 @@ fun AzkarScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 26.dp, end = 26.dp, top = 92.dp, bottom = 30.dp),
+                        .padding(start = 26.dp, end = 26.dp, top = 62.dp, bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     AnimatedContent(
@@ -465,7 +445,7 @@ fun AzkarScreen(
                     ) { zekr ->
                         Text(
                             text = zekr.text,
-                            style = ZekrTextStyle.copy(fontSize = fontSize.sp, lineHeight = (fontSize * 1.95f).sp),
+                            style = ZekrTextStyle.copy(fontSize = fontSize.sp, lineHeight = (fontSize * 1.65f).sp),
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -488,7 +468,7 @@ fun AzkarScreen(
 
             Spacer(Modifier.height(18.dp))
             Text(
-                "اضغط على القوس أو الزر للمتابعة",
+                if (isPlaying) "يُحتسب التكرار تلقائيًا بعد انتهاء الصوت" else "يمكنك القراءة أو الاستماع",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -496,6 +476,7 @@ fun AzkarScreen(
             BaqiyatButton(
                 text = if (countRemaining > 1) "سبّح • متبقي $countRemaining" else "تمّ الذكر",
                 onClick = onDecrement,
+                enabled = !isPlaying,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(12.dp))
@@ -506,17 +487,14 @@ fun AzkarScreen(
                 onDismissRequest = { showBottomSheet = false },
                 containerColor = MaterialTheme.colorScheme.surface
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(24.dp).padding(bottom = 24.dp)) {
-                    Text("شرح وفضل الذكر", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp).padding(bottom = 24.dp)) {
+                    Text("الفضل والمصدر", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.height(24.dp))
 
                     if (!hideVirtues && currentZekr.fadl.isNotEmpty()) {
                         Text("الفضل:", fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(currentZekr.fadl, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 24.sp)
-                        Spacer(modifier = Modifier.height(16.dp))
-                    } else if (!hideVirtues) {
-                        Text("لم يرد فضل محدد نصاً لهذا الذكر.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(16.dp))
                     }
 

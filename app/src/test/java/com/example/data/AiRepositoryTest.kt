@@ -17,13 +17,12 @@ class AiRepositoryTest {
 
     @Test
     fun travelQuestionUsesOfflineTravelData() = runBlocking {
-        val answer = repository.ask("أنا مسافر، ماذا أقول؟")
-        if (RecordedAzkar.forCategory("travel").isEmpty()) {
-            assertTrue(answer.contains("لم أجد تطابقًا"))
-        } else {
-            assertTrue(answer.contains("أذكار السفر"))
-            assertTrue(answer.contains("المصدر:"))
-        }
+        val reply = repository.askReply("أنا مسافر، ماذا أقول؟")
+        val travel = HisnAlMuslimData.items.first { it.id == 300242 }
+        assertTrue(reply.text.contains(travel.text))
+        assertTrue(reply.text.contains(travel.source))
+        assertTrue(reply.recordings.all { it.text == travel.text && RecordedAzkar.contains(it) })
+        if (reply.recordings.isEmpty()) assertTrue(reply.text.contains("للقراءة فقط"))
     }
 
     @Test
