@@ -21,6 +21,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -63,7 +66,8 @@ fun HomeScreen(
     onNavigateToTasbih: () -> Unit = {},
     onNavigateToAssistant: () -> Unit = {},
     onNavigateToJourney: () -> Unit = {},
-    onNavigateToFavorites: () -> Unit = {}
+    onNavigateToFavorites: () -> Unit = {},
+    onNavigateToReminders: () -> Unit = {}
 ) {
     val lastReadCategory by viewModel.lastReadCategory.collectAsStateWithLifecycle()
     val lastReadIndex by viewModel.lastReadIndex.collectAsStateWithLifecycle()
@@ -111,9 +115,18 @@ fun HomeScreen(
             }
             Spacer(modifier = Modifier.height(20.dp))
 
-            HeroCard()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onNavigateToReminders, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Notifications, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("التذكيرات")
+                }
+                OutlinedButton(onClick = onNavigateToAssistant, modifier = Modifier.weight(1f)) {
+                    Text("المساعد")
+                }
+            }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             DailyChallengeCard(
                 sabahDone = sabahDone,
                 masaaDone = masaaDone,
@@ -183,39 +196,6 @@ fun HomeScreen(
                 StatCard(Modifier.weight(1f), if (completedToday) "مكتمل" else "ابدأ الآن", "ورد اليوم", Icons.Default.SelfImprovement)
             }
             Spacer(modifier = Modifier.height(96.dp))
-        }
-    }
-}
-
-@Composable
-private fun HeroCard() {
-    val p = Baqiyat.colors
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(Brush.linearGradient(listOf(p.buttonFrom, p.buttonTo)))
-            .padding(24.dp)
-    ) {
-        Icon(
-            Icons.Default.SelfImprovement, null,
-            Modifier.align(Alignment.TopEnd).size(64.dp),
-            tint = p.onButton.copy(alpha = .22f)
-        )
-        Column(Modifier.fillMaxWidth(0.8f)) {
-            Text(
-                "وَاذْكُرْ رَبَّكَ إِذَا نَسِيتَ",
-                style = ZekrTextStyle.copy(fontSize = 22.sp, lineHeight = 40.sp),
-                color = p.onButton
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text("اجعل لليوم نصيباً من الذكر", style = MaterialTheme.typography.titleMedium, color = p.onButton)
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                "دقائق قليلة تصنع فرقاً كبيراً في قلبك.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = p.onButton.copy(alpha = .82f)
-            )
         }
     }
 }

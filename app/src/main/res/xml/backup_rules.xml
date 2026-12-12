@@ -3,4 +3,5 @@
     <!-- استبعد قاعدة Room من Auto Backup لتجنب التعارض مع مزامنة Firebase -->
     <exclude domain="database" path="." />
     <exclude domain="sharedpref" path="rain_alerts.xml" />
+        <exclude domain="sharedpref" path="custom_reminders.xml" />
 </full-backup-content>

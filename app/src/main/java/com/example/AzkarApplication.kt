@@ -20,6 +20,10 @@ class AzkarApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            // Generated cache from the retired local model, not user recordings or data.
+            listOf("Qwen2_0.5B_Instruct.litertlm", "Qwen2_0.5B_Instruct.litertlm.copying").forEach {
+                runCatching { java.io.File(filesDir, "local-ai/$it").delete() }
+            }
             SettingsRepository(dataStore).reminderScheduleFlow.distinctUntilChanged().collect {
                 ReminderScheduler.refresh(this@AzkarApplication)
             }

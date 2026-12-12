@@ -16,7 +16,7 @@ sealed interface AssistantCommand {
     companion object {
         private val pages = mapOf(
             "المسبحة" to "tasbih", "المفضلة" to "favorites", "الاعدادات" to "settings",
-            "الخطة" to "wirds", "الورد" to "wirds", "رحلتي" to "stats", "الاشعارات" to "settings",
+            "الخطة" to "wirds", "الورد" to "wirds", "رحلتي" to "stats", "الاشعارات" to "reminders", "التذكيرات" to "reminders", "المنبهات" to "reminders",
             "البحث" to "search", "الرئيسية" to "home", "حصن المسلم" to "azkar/hisn"
         ).mapKeys { ArabicText.normalize(it.key) }
         private val categories = (CategoryDefaults.builtIn.associate { it.title to it.id } + mapOf(

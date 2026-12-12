@@ -1,6 +1,7 @@
 package com.example
 
 import android.os.Bundle
+import android.content.Intent
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -63,6 +64,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 
 class MainActivity : ComponentActivity() {
+    private var pendingReminderId by mutableStateOf<Int?>(null)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingReminderId = intent.getIntExtra("open_reminder_id", -1).takeIf { it > 0 }
+    }
+
     override fun onResume() {
         super.onResume()
         com.example.ui.ReminderScheduler.refresh(applicationContext)
@@ -75,6 +83,7 @@ class MainActivity : ComponentActivity() {
     @androidx.compose.material3.ExperimentalMaterial3Api
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingReminderId = intent.getIntExtra("open_reminder_id", -1).takeIf { it > 0 }
 
         enableEdgeToEdge()
 
@@ -138,7 +147,8 @@ class MainActivity : ComponentActivity() {
             BaqiyatTheme(mode = timeMode) {
                 BaqiyatBackground {
                     if (onboardingComplete) {
-                        AppNavGraph(viewModel = viewModel)
+                        AppNavGraph(viewModel = viewModel, reminderId = pendingReminderId,
+                            onReminderOpened = { pendingReminderId = null; intent.removeExtra("open_reminder_id") })
                     } else {
                         BaqiyatOnboarding(onDone = {
                             lifecycleScope.launch { settingsRepository.setOnboardingComplete() }

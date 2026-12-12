@@ -36,7 +36,8 @@ import com.example.ui.findActivity
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    viewModel: AppViewModel
+    viewModel: AppViewModel,
+    onOpenReminders: () -> Unit = {}
 ) {
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
@@ -45,17 +46,8 @@ fun SettingsScreen(
     val autoDnd by viewModel.autoDnd.collectAsStateWithLifecycle()
     val hideVirtues by viewModel.hideVirtues.collectAsStateWithLifecycle()
     val hideSources by viewModel.hideSources.collectAsStateWithLifecycle()
-    val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
     val autoPlayEnabled by viewModel.autoPlayEnabled.collectAsStateWithLifecycle()
     val audioSpeed by viewModel.audioSpeed.collectAsStateWithLifecycle()
-    val remindSabah by viewModel.remindSabah.collectAsStateWithLifecycle()
-    val remindMasaa by viewModel.remindMasaa.collectAsStateWithLifecycle()
-    val remindSleep by viewModel.remindSleep.collectAsStateWithLifecycle()
-    val remindFriday by viewModel.remindFriday.collectAsStateWithLifecycle()
-    val reminderSabahTime by viewModel.reminderSabahTime.collectAsStateWithLifecycle()
-    val reminderMasaaTime by viewModel.reminderMasaaTime.collectAsStateWithLifecycle()
-    val reminderSleepTime by viewModel.reminderSleepTime.collectAsStateWithLifecycle()
-    val reminderFridayTime by viewModel.reminderFridayTime.collectAsStateWithLifecycle()
 
     val userSignedIn by viewModel.userSignedIn.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
@@ -64,33 +56,6 @@ fun SettingsScreen(
     var password by remember { mutableStateOf("") }
     val context = LocalContext.current
     val activity = context.findActivity()
-    var systemNotificationsAllowed by remember { mutableStateOf(com.example.ui.NotificationWorker.canNotify(context)) }
-    var reminderFeedback by remember { mutableStateOf("") }
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, context) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                systemNotificationsAllowed = com.example.ui.NotificationWorker.canNotify(context)
-            }
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        systemNotificationsAllowed = com.example.ui.NotificationWorker.canNotify(context)
-        if (granted) viewModel.setNotificationsEnabled(true)
-        else reminderFeedback = "فعّل إذن الإشعارات من إعدادات النظام."
-    }
-    val openNotificationSettings = {
-        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        } else {
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
-        }
-        context.startActivity(intent)
-    }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     if (showDeleteConfirm) {
@@ -177,119 +142,8 @@ fun SettingsScreen(
             }
 
             Spacer(modifier = Modifier.height(32.dp))
-            Text("التذكيرات", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Spacer(modifier = Modifier.height(16.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("تذكيرات الأذكار", fontSize = 16.sp)
-                            Text(
-                                "خصص أوقات الأذكار المسجلة وتذكير الجمعة",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = notificationsEnabled,
-                            onCheckedChange = { enabled ->
-                                if (
-                                    enabled &&
-                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.POST_NOTIFICATIONS
-                                    ) != PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    viewModel.setNotificationsEnabled(true)
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    viewModel.setNotificationsEnabled(enabled)
-                                }
-                            }
-                        )
-                    }
-
-                    if (notificationsEnabled && !systemNotificationsAllowed) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("التذكيرات مفعّلة في التطبيق لكن النظام يمنعها.", color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = openNotificationSettings) { Text("فتح إعدادات الإشعارات") }
-                    }
-                    if (notificationsEnabled) {
-                        OutlinedButton(
-                            onClick = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    val posted = com.example.ui.NotificationWorker.showNotification(context,
-                                        "الباقيات", "هذا إشعار تجريبي للتأكد من وصول التذكيرات.", 1099)
-                                    reminderFeedback = if (posted) "أُرسل الإشعار التجريبي." else "النظام يمنع الإشعارات؛ افتح إعداداته."
-                                    systemNotificationsAllowed = com.example.ui.NotificationWorker.canNotify(context)
-                                }
-                            }, modifier = Modifier.fillMaxWidth()
-                        ) { Text("اختبار وصول الإشعار") }
-                        if (reminderFeedback.isNotBlank()) Text(reminderFeedback, style = MaterialTheme.typography.bodySmall)
-                        Text("قد يؤخر النظام الموعد عند تقييد البطارية. على ريدمي تأكد من السماح بالتشغيل في الخلفية.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-                        Spacer(Modifier.height(12.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                        Spacer(Modifier.height(12.dp))
-
-                        SettingSwitchRow("أذكار الصباح", remindSabah) {
-                            viewModel.setReminderEnabled("sabah", it)
-                        }
-                        ReminderTimeChoices(
-                            label = "وقت الصباح",
-                            selected = reminderSabahTime,
-                            options = listOf("06:00", "07:00", "08:00", "09:00")
-                        ) { viewModel.setReminderTime("sabah", it) }
-
-                        SettingDivider()
-                        SettingSwitchRow("أذكار المساء", remindMasaa) {
-                            viewModel.setReminderEnabled("masaa", it)
-                        }
-                        ReminderTimeChoices(
-                            label = "وقت المساء",
-                            selected = reminderMasaaTime,
-                            options = listOf("17:00", "18:00", "19:00", "20:00")
-                        ) { viewModel.setReminderTime("masaa", it) }
-
-                        if (com.example.data.RecordedAzkar.forCategory("sleep").isNotEmpty()) {
-                        SettingDivider()
-                        SettingSwitchRow("قبل النوم", remindSleep) {
-                            viewModel.setReminderEnabled("sleep", it)
-                        }
-                        ReminderTimeChoices(
-                            label = "وقت ما قبل النوم",
-                            selected = reminderSleepTime,
-                            options = listOf("21:00", "22:00", "23:00")
-                        ) { viewModel.setReminderTime("sleep", it) }
-
-                        }
-
-                        SettingDivider()
-                        SettingSwitchRow("تذكير يوم الجمعة", remindFriday) {
-                            viewModel.setReminderEnabled("friday", it)
-                        }
-                        ReminderTimeChoices(
-                            label = "وقت تذكير الجمعة",
-                            selected = reminderFridayTime,
-                            options = listOf("09:00", "12:00", "15:00")
-                        ) { viewModel.setReminderTime("friday", it) }
-                    }
-                    SettingDivider()
-                    RainSettings(notificationsEnabled)
-                }
+            OutlinedButton(onClick = onOpenReminders, modifier = Modifier.fillMaxWidth()) {
+                Text("مركز التذكيرات والمنبهات")
             }
 
             Spacer(modifier = Modifier.height(32.dp))
@@ -523,6 +377,7 @@ private fun ReminderTimeChoices(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TimeChoice(selected, onSelect, "وقت مخصص")
         options.chunked(3).forEach { rowOptions ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -600,5 +455,178 @@ private fun NarratorPreview(rate: Float) {
         narrationStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         TextButton(onClick = { showPreview = false }) { Text("إغلاق المعاينة") }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RemindersScreen(viewModel: AppViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
+    val remindSabah by viewModel.remindSabah.collectAsStateWithLifecycle()
+    val remindMasaa by viewModel.remindMasaa.collectAsStateWithLifecycle()
+    val remindSleep by viewModel.remindSleep.collectAsStateWithLifecycle()
+    val remindFriday by viewModel.remindFriday.collectAsStateWithLifecycle()
+    val reminderSabahTime by viewModel.reminderSabahTime.collectAsStateWithLifecycle()
+    val reminderMasaaTime by viewModel.reminderMasaaTime.collectAsStateWithLifecycle()
+    val reminderSleepTime by viewModel.reminderSleepTime.collectAsStateWithLifecycle()
+    val reminderFridayTime by viewModel.reminderFridayTime.collectAsStateWithLifecycle()
+
+    var systemNotificationsAllowed by remember { mutableStateOf(com.example.ui.NotificationWorker.canNotify(context)) }
+    var reminderFeedback by remember { mutableStateOf("") }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                systemNotificationsAllowed = com.example.ui.NotificationWorker.canNotify(context)
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        systemNotificationsAllowed = com.example.ui.NotificationWorker.canNotify(context)
+        if (granted) viewModel.setNotificationsEnabled(true)
+        else reminderFeedback = "فعّل إذن الإشعارات من إعدادات النظام."
+    }
+    val openNotificationSettings = {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
+        }
+        context.startActivity(intent)
+    }
+
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("التذكيرات والمنبهات") },
+            navigationIcon = { com.example.ui.components.BaqiyatBackButton(onBack) })
+    }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Text("مواعيد الذكر", style = MaterialTheme.typography.headlineSmall)
+            Text("اختر أوقاتك المناسبة حسب ساعة جهازك. الأوقات ليست مواقيت صلاة محسوبة.", style = MaterialTheme.typography.bodyMedium)
+            Text("التذكيرات", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Spacer(modifier = Modifier.height(16.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("تذكيرات الأذكار", fontSize = 16.sp)
+                            Text(
+                                "خصص أوقات الأذكار المسجلة وتذكير الجمعة",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = notificationsEnabled,
+                            onCheckedChange = { enabled ->
+                                if (
+                                    enabled &&
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    viewModel.setNotificationsEnabled(true)
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    viewModel.setNotificationsEnabled(enabled)
+                                }
+                            }
+                        )
+                    }
+
+                    if (notificationsEnabled && !systemNotificationsAllowed) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("التذكيرات مفعّلة في التطبيق لكن النظام يمنعها.", color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = openNotificationSettings) { Text("فتح إعدادات الإشعارات") }
+                    }
+                    if (notificationsEnabled) {
+                        OutlinedButton(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    val posted = com.example.ui.NotificationWorker.showNotification(context,
+                                        "الباقيات", "هذا إشعار تجريبي للتأكد من وصول التذكيرات.", 1099)
+                                    reminderFeedback = if (posted) "أُرسل الإشعار التجريبي." else "النظام يمنع الإشعارات؛ افتح إعداداته."
+                                    systemNotificationsAllowed = com.example.ui.NotificationWorker.canNotify(context)
+                                }
+                            }, modifier = Modifier.fillMaxWidth()
+                        ) { Text("اختبار وصول الإشعار") }
+                        if (reminderFeedback.isNotBlank()) Text(reminderFeedback, style = MaterialTheme.typography.bodySmall)
+                        Text("قد يؤخر النظام الموعد عند تقييد البطارية. على ريدمي تأكد من السماح بالتشغيل في الخلفية.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                        CustomRemindersPanel()
+                        SettingDivider()
+                        Text("المواعيد اليومية والجمعة", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                        Spacer(Modifier.height(12.dp))
+
+                        SettingSwitchRow("أذكار الصباح", remindSabah) {
+                            viewModel.setReminderEnabled("sabah", it)
+                        }
+                        ReminderTimeChoices(
+                            label = "وقت الصباح",
+                            selected = reminderSabahTime,
+                            options = listOf("06:00", "07:00", "08:00", "09:00")
+                        ) { viewModel.setReminderTime("sabah", it) }
+
+                        SettingDivider()
+                        SettingSwitchRow("أذكار المساء", remindMasaa) {
+                            viewModel.setReminderEnabled("masaa", it)
+                        }
+                        ReminderTimeChoices(
+                            label = "وقت المساء",
+                            selected = reminderMasaaTime,
+                            options = listOf("17:00", "18:00", "19:00", "20:00")
+                        ) { viewModel.setReminderTime("masaa", it) }
+
+                        if (com.example.data.RecordedAzkar.forCategory("sleep").isNotEmpty()) {
+                        SettingDivider()
+                        SettingSwitchRow("قبل النوم", remindSleep) {
+                            viewModel.setReminderEnabled("sleep", it)
+                        }
+                        ReminderTimeChoices(
+                            label = "وقت ما قبل النوم",
+                            selected = reminderSleepTime,
+                            options = listOf("21:00", "22:00", "23:00")
+                        ) { viewModel.setReminderTime("sleep", it) }
+
+                        }
+
+                        SettingDivider()
+                        SettingSwitchRow("تذكير يوم الجمعة", remindFriday) {
+                            viewModel.setReminderEnabled("friday", it)
+                        }
+                        ReminderTimeChoices(
+                            label = "وقت تذكير الجمعة",
+                            selected = reminderFridayTime,
+                            options = listOf("09:00", "12:00", "15:00")
+                        ) { viewModel.setReminderTime("friday", it) }
+                    }
+                    SettingDivider()
+                    RainSettings(notificationsEnabled)
+                }
+            }
+
+
+            Spacer(Modifier.height(32.dp))
+        }
     }
 }

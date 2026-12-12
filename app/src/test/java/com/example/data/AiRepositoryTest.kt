@@ -38,6 +38,13 @@ class AiRepositoryTest {
     }
 
     @Test
+    fun colloquialWorryUsesRecordedTopic() = runBlocking {
+        val answer = repository.askReply("أنا متوتر")
+        assertTrue(answer.recordings.all(RecordedAzkar::contains))
+        if (RecordedAzkar.available("worry")) assertTrue(answer.recordings.isNotEmpty())
+    }
+
+    @Test
     fun unknownQuestionDoesNotPretendToContactGemini() = runBlocking {
         val answer = repository.ask("أريد معلومات عن كوكب زحل")
         assertTrue(answer.contains("قاعدة الأذكار المحلية"))

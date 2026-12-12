@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ import com.example.ui.screens.HisnBookScreen
 import com.example.ui.screens.MoreScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.RemindersScreen
 import com.example.ui.screens.WirdEditorScreen
 import com.example.ui.screens.WirdsScreen
 import com.example.ui.screens.JourneyScreen
@@ -65,11 +67,22 @@ fun AppNavGraph(
     viewModel: AppViewModel,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
-    startDestination: String = "home"
+    startDestination: String = "home",
+    reminderId: Int? = null,
+    onReminderOpened: () -> Unit = {}
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val unreadFeedback by viewModel.unreadFeedbackCount.collectAsStateWithLifecycle()
+
+    LaunchedEffect(reminderId) {
+        if (reminderId != null) {
+            val category = when (reminderId) { 1001 -> "sabah"; 1002 -> "masaa"; 1003 -> "sleep"; else -> null }
+            val route = if (category != null && com.example.data.RecordedAzkar.available(category)) "azkar/$category" else "reminders"
+            navController.navigate(route) { launchSingleTop = true }
+            onReminderOpened()
+        }
+    }
 
     val showBottomBar = currentDestination?.route in bottomNavItems.map { it.route }
 
@@ -116,7 +129,8 @@ fun AppNavGraph(
                     onNavigateToTasbih = { openTab("tasbih") },
                     onNavigateToAssistant = { navController.navigate("ai_services") },
                     onNavigateToJourney = { openTab("stats") },
-                    onNavigateToFavorites = { navController.navigate("favorites") }
+                    onNavigateToFavorites = { navController.navigate("favorites") },
+                    onNavigateToReminders = { navController.navigate("reminders") }
                 )
             }
 
@@ -194,7 +208,11 @@ fun AppNavGraph(
             }
 
             composable("settings") {
-                SettingsScreen(viewModel = viewModel)
+                SettingsScreen(viewModel = viewModel, onOpenReminders = { navController.navigate("reminders") })
+            }
+
+            composable("reminders") {
+                RemindersScreen(viewModel, onBack = { navController.popBackStack() })
             }
 
             composable("ai_services") {

@@ -16,6 +16,9 @@ class AssistantCommandTest {
         assertEquals(AssistantCommand.Open("azkar/sabah"), AssistantCommand.parse("افتح أذكار الصباح"))
         assertEquals(AssistantCommand.Open("tasbih"), AssistantCommand.parse("افتح المسبحة"))
     }
+    @Test fun opensReminderCenter() {
+        assertEquals(AssistantCommand.Open("reminders"), AssistantCommand.parse("افتح التذكيرات"))
+    }
     @Test fun questionsNegationAndUnknownNeverExecute() {
         assertNull(AssistantCommand.parse("كيف أشغّل الاتصال؟"))
         assertNull(AssistantCommand.parse("لا تشغل الاتصال"))
