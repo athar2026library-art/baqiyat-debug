@@ -124,7 +124,9 @@ fun BaqiyatTheme(mode: TimeMode, accent: AccentTheme = AccentTheme.GOLD, content
             colorScheme = scheme,
             typography = Typography,
             shapes = BaqiyatShapes,
-            content = content
+            content = {
+                CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides palette.ink, content = content)
+            }
         )
     }
 }

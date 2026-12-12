@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
                 ExistingPeriodicWorkPolicy.KEEP,
                 workRequest
             )
-            SyncWorker.enqueue(applicationContext)
+            SyncWorker.disable(applicationContext)
         }
 
         val progressRepository = ProgressRepository.getInstance(applicationContext)
@@ -151,10 +151,11 @@ class MainActivity : ComponentActivity() {
             )
 
             val isDarkMode by viewModel.isDarkMode.collectAsState()
+            val accent by viewModel.accentTheme.collectAsState()
             val onboardingComplete by settingsRepository.onboardingCompleteFlow.collectAsState(initial = false)
 
             val timeMode = rememberTimeMode(isDarkMode)
-            BaqiyatTheme(mode = timeMode) {
+            BaqiyatTheme(mode = timeMode, accent = accent) {
                 BaqiyatBackground {
                     if (onboardingComplete) {
                         AppNavGraph(viewModel = viewModel, reminderId = pendingReminderId,

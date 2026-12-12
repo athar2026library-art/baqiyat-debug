@@ -164,27 +164,6 @@ fun StatsScreen(
             }
 
             Spacer(modifier = Modifier.height(32.dp))
-
-            Text(
-                text = "الإنجازات",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.align(Alignment.Start)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-
-            AchievementRow("الخطوة الأولى", "أكمل أول تسبيحة", totalAzkar >= 1, Icons.Default.Star)
-            Spacer(modifier = Modifier.height(10.dp))
-            AchievementRow("أسبوع متواصل", "7 أيام التزام", longestStreak >= 7 || streak >= 7, Icons.Default.Star)
-            Spacer(modifier = Modifier.height(10.dp))
-            AchievementRow("أربعون يوماً", "سلسلة 40 يوماً", longestStreak >= 40, Icons.Default.EmojiEvents)
-            Spacer(modifier = Modifier.height(10.dp))
-            AchievementRow("ألف تسبيحة", "إجمالي 1000 تسبيحة", totalAzkar >= 1000, Icons.Default.Star)
-            Spacer(modifier = Modifier.height(10.dp))
-            AchievementRow("سيد الذكر", "إجمالي 10000 تسبيحة", totalAzkar >= 10000, Icons.Default.EmojiEvents)
-
-            Spacer(modifier = Modifier.height(32.dp))
         }
     }
 }

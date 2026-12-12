@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -47,11 +46,14 @@ import android.net.Uri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.FeedbackDraft
 import com.example.ui.AppViewModel
+import com.example.ui.findActivity
 
 @androidx.compose.material3.ExperimentalMaterial3Api
 @Composable
 fun FeedbackScreen(viewModel: AppViewModel) {
     val signedIn by viewModel.userSignedIn.collectAsStateWithLifecycle()
+    val isSigningIn by viewModel.isSigningIn.collectAsStateWithLifecycle()
+    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val history by viewModel.myFeedback.collectAsStateWithLifecycle()
     val unreadCount by viewModel.unreadFeedbackCount.collectAsStateWithLifecycle()
     var type by remember { mutableStateOf("suggestion") }
@@ -59,7 +61,7 @@ fun FeedbackScreen(viewModel: AppViewModel) {
     var attachmentUri by remember { mutableStateOf<Uri?>(null) }
     var showConfirmation by remember { mutableStateOf(false) }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> attachmentUri = uri }
-    val activity = LocalContext.current as? Activity
+    val activity = LocalContext.current.findActivity()
 
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -140,7 +142,7 @@ fun FeedbackScreen(viewModel: AppViewModel) {
                             if (signedIn) {
                                 "أنت مسجّل الدخول، وستستطيع متابعة الرد."
                             } else {
-                                "سيُطلب تسجيل الدخول عند الإرسال لمتابعة الطلب والرد."
+                                "يحتاج إرسال الطلب ومتابعة الرد إلى تسجيل الدخول هنا فقط."
                             },
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -148,10 +150,22 @@ fun FeedbackScreen(viewModel: AppViewModel) {
                     }
                 }
             }
+            if (!signedIn) {
+                item {
+                    OutlinedButton(onClick = { activity?.let(viewModel::signIn) },
+                        enabled = activity != null && !isSigningIn,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(if (isSigningIn) "جارٍ تسجيل الدخول..." else "تسجيل الدخول لإرسال الطلب")
+                    }
+                }
+            }
+            if (statusMessage.isNotBlank()) {
+                item { Text(statusMessage, style = MaterialTheme.typography.bodySmall) }
+            }
             item {
                 Button(
                     onClick = { if (message.isNotBlank()) showConfirmation = true },
-                    enabled = message.isNotBlank(),
+                    enabled = message.isNotBlank() && signedIn,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
                 ) {

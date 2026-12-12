@@ -142,14 +142,14 @@ fun paletteFor(mode: TimeMode): BaqiyatPalette = when (mode) {
 }
 
 /**
- * ثيمات لون تُفتح بالشارات. الذهبي افتراضي ومفتوح دائماً.
- * unlockBadge = معرّف الشارة في Journey.kt.
+ * ثيمات لون متاحة للجميع. الذهبي افتراضي.
+ * حقول الفتح السابقة باقية للتوافق مع النسخ القديمة.
  */
 enum class AccentTheme(val key: String, val label: String, val unlockBadge: String?, val unlockHint: String) {
     GOLD("gold", "سكينة", null, ""),
-    ROSE("rose", "وردي", "week", "تُفتح بشارة «أسبوع ثابت»"),
-    SKY("sky", "سماوي", "tasbih1k", "تُفتح بشارة «ألف تسبيحة»"),
-    VIOLET("violet", "بنفسجي", "month", "تُفتح بشارة «شهر من النور»");
+    ROSE("rose", "وردي", null, ""),
+    SKY("sky", "سماوي", null, ""),
+    VIOLET("violet", "بنفسجي", null, "");
 
     companion object {
         fun from(key: String): AccentTheme = entries.firstOrNull { it.key == key } ?: GOLD

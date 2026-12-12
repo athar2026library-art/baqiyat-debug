@@ -19,13 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Button
-import androidx.compose.material.icons.filled.SelfImprovement
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,23 +37,18 @@ import com.example.ui.ReminderClock
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AzkarData
 import com.example.data.RecordedAzkar
 import com.example.ui.AppViewModel
 import com.example.ui.categoryIcon
-import com.example.ui.components.BaqiyatButton
-import com.example.ui.components.BaqiyatChip
 import com.example.ui.components.GlassCard
 import com.example.ui.components.ProgressRing
 import com.example.ui.theme.Baqiyat
-import com.example.ui.theme.ZekrTextStyle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -68,16 +58,11 @@ fun HomeScreen(
     viewModel: AppViewModel,
     onNavigateToAzkar: (String) -> Unit,
     onNavigateToSearch: () -> Unit = {},
-    onNavigateToTasbih: () -> Unit = {},
-    onNavigateToAssistant: () -> Unit = {},
-    onNavigateToJourney: () -> Unit = {},
-    onNavigateToFavorites: () -> Unit = {},
-    onNavigateToReminders: () -> Unit = {}
+    onNavigateToAssistant: () -> Unit = {}
 ) {
     val lastReadCategory by viewModel.lastReadCategory.collectAsStateWithLifecycle()
     val lastReadIndex by viewModel.lastReadIndex.collectAsStateWithLifecycle()
     val lastReadRemaining by viewModel.lastReadRemaining.collectAsStateWithLifecycle()
-    val recentProgress by viewModel.recentProgress.collectAsStateWithLifecycle()
     val todayProgress by viewModel.todayProgress.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val activeItems = remember(lastReadCategory) { RecordedAzkar.forCategory(lastReadCategory) }
@@ -107,13 +92,6 @@ fun HomeScreen(
     ).filter { RecordedAzkar.available(it.first) }
     val doneCount = daily.count { it.third }
     val calendar = Calendar.getInstance().apply { timeInMillis = now }
-    val todayDate = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    val weekDates = (0..6).map { offset ->
-        todayDate.format((calendar.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -offset) }.time)
-    }.toSet()
-    val weekProgress = recentProgress.filter { it.date in weekDates }
-    val weekCount = weekProgress.count { it.completedSabah || it.completedMasaa || it.completedSleep || it.totalTasbeeh > 0 }
-    val weekTasbeeh = weekProgress.sumOf { it.totalTasbeeh }
     val nextReminder = if (notificationsEnabled) listOf(
         Triple("sabah", remindSabah && !sabahDone, sabahTime),
         Triple("masaa", remindMasaa && !masaaDone, masaaTime),
@@ -133,31 +111,28 @@ fun HomeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
         ) {
-            Spacer(modifier = Modifier.height(20.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("السلام عليكم ورحمة الله", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(modifier = Modifier.height(4.dp))
-
+                    Text("السلام عليكم ورحمة الله", style = MaterialTheme.typography.titleLarge, color = p.ink)
+                    Text(hijri, style = MaterialTheme.typography.bodyMedium, color = p.accent)
+                    Text(gregorian, style = MaterialTheme.typography.bodySmall, color = p.muted)
                 }
                 IconButton(onClick = onNavigateToSearch) {
                     Icon(Icons.Default.Search, contentDescription = "بحث في الأذكار", tint = p.primary)
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
             GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
-                Text(hijri, style = MaterialTheme.typography.titleLarge, color = p.accent)
-                Text(gregorian, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(14.dp))
-                Text("ورد اليوم · $doneCount من ${daily.size}", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("تحدي اليوم", style = MaterialTheme.typography.titleMedium, color = p.ink,
+                        modifier = Modifier.weight(1f))
+                    Text("$doneCount من ${daily.size}", style = MaterialTheme.typography.labelLarge, color = p.primary)
+                }
+                Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
                     progress = { if (daily.isEmpty()) 0f else doneCount.toFloat() / daily.size },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -166,51 +141,30 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f),
                             onClick = { onNavigateToAzkar(id) },
                             contentPadding = PaddingValues(4.dp)
-                        ) {
-                            Text(if (done) "$label ✓" else label, textAlign = TextAlign.Center)
-                        }
+                        ) { Text(if (done) "$label ✓" else label, textAlign = TextAlign.Center) }
                     }
                 }
                 nextReminder?.let { (category, timestamp) ->
                     val minutes = ((timestamp - now + 59_999L) / 60_000L).coerceAtLeast(0)
-                    Text(
-                        "التذكير المجدول القادم: ${AzkarData.titleFor(category)} · بعد ${minutes / 60} س ${minutes % 60} د",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            GlassCard(Modifier.fillMaxWidth(), onClick = onNavigateToJourney, clickLabel = "تقرير الأسبوع") {
-                Text("آخر 7 أيام", style = MaterialTheme.typography.titleMedium)
-                Text("$weekCount من 7 أيام نشطة · $weekTasbeeh ذكرًا مسجّلًا",
-                    style = MaterialTheme.typography.bodyMedium, color = p.primary)
-                Text("عرض التقرير", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onNavigateToReminders, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Notifications, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("التذكيرات")
-                }
-                OutlinedButton(onClick = onNavigateToAssistant, modifier = Modifier.weight(1f)) {
-                    Text("المساعد")
+                    Text("التذكير القادم: ${AzkarData.titleFor(category)} · ${minutes / 60} س ${minutes % 60} د",
+                        style = MaterialTheme.typography.bodySmall, color = p.muted)
                 }
             }
 
             if (isWirdActive) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onNavigateToAzkar(lastReadCategory) },
-                    clickLabel = "متابعة الورد"
+                    clickLabel = "متابعة الورد",
+                    contentPadding = PaddingValues(16.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ProgressRing(
-                            progress = lastReadIndex.toFloat() / categorySize,
-                            size = 64.dp,
+                            progress = (lastReadIndex + (activeItems[lastReadIndex].repeatCount - lastReadRemaining)
+                                .coerceIn(0, activeItems[lastReadIndex].repeatCount).toFloat() /
+                                activeItems[lastReadIndex].repeatCount.coerceAtLeast(1)) / categorySize,
+                            size = 52.dp,
                             stroke = 5.dp
                         ) {
                             Text("${lastReadIndex + 1}", style = MaterialTheme.typography.titleMedium, color = p.primary)
@@ -226,19 +180,20 @@ fun HomeScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    BaqiyatButton(
-                        text = "أكمل الورد الآن",
-                        onClick = { onNavigateToAzkar(lastReadCategory) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Text("أكمل الورد الآن", style = MaterialTheme.typography.labelLarge,
+                        color = p.primary, modifier = Modifier.padding(top = 8.dp))
                 }
             }
 
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onClick = onNavigateToAssistant, modifier = Modifier.fillMaxWidth()) {
+                Text("المساعد الذكي")
+            }
+
             Spacer(modifier = Modifier.height(28.dp))
-            Text("أقسام الأذكار", style = MaterialTheme.typography.titleLarge)
+            Text("أقسام الأذكار", style = MaterialTheme.typography.titleLarge, color = p.ink)
             Spacer(modifier = Modifier.height(12.dp))
-            categories.chunked(2).forEach { pair ->
+            categories.filter { c -> daily.none { it.first == c.id } }.chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     pair.forEach { c ->
                         WirdCard(
@@ -253,7 +208,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            Spacer(modifier = Modifier.height(96.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
@@ -266,17 +221,17 @@ private fun WirdCard(modifier: Modifier, title: String, subtitle: String, icon: 
         shape = RoundedCornerShape(24.dp),
         onClick = onClick,
         clickLabel = title,
-        contentPadding = PaddingValues(18.dp),
+        contentPadding = PaddingValues(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            Modifier.size(52.dp).clip(CircleShape).background(p.accent.copy(alpha = .14f)),
+            Modifier.size(42.dp).clip(CircleShape).background(p.accent.copy(alpha = .14f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, null, Modifier.size(28.dp), tint = p.primary)
+            Icon(icon, null, Modifier.size(23.dp), tint = p.primary)
         }
         Spacer(modifier = Modifier.height(12.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = p.ink, textAlign = TextAlign.Center)
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             subtitle,

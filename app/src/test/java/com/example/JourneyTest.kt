@@ -55,7 +55,8 @@ class JourneyTest {
         val badges = computeBadges(days, computeStreak(days, today))
         assertTrue(badges.first { it.id == "week" }.unlocked)
         assertFalse(badges.first { it.id == "month" }.unlocked)
-        assertEquals(setOf("gold", "rose"), unlockedAccents(badges).map { it.key }.toSet())
+        assertEquals(setOf("gold", "rose", "sky", "violet"), unlockedAccents(badges).map { it.key }.toSet())
+        assertFalse(badges.any { it.id == "tasbih10k" })
     }
 
     @Test fun heatLevels() {

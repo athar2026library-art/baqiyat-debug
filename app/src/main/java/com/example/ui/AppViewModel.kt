@@ -528,7 +528,7 @@ class AppViewModel(
             // a registered account for personal feedback and support requests.
             if (!authRepository.hasRegisteredAccount()) {
                 _statusMessage.value =
-                    "لإرسال الطلبات ومتابعة الردود، أنشئ حساباً أو سجّل الدخول من الإعدادات."
+                    "لإرسال الطلبات ومتابعة الردود، سجّل الدخول من شاشة الشكاوى والاقتراحات."
                 return@launch
             }
             val result = firestoreRepository.submitFeedback(draft, draft.attachmentUri)

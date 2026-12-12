@@ -94,15 +94,13 @@ fun computeBadges(all: List<UserProgress>, info: StreakInfo): List<Badge> {
         badge("masaa10", "مساء ثابت", "10 أيام أذكار مساء", all.count { it.completedMasaa }, 10),
         badge("sleep10", "نوم بسكينة", "10 أيام أذكار نوم", all.count { it.completedSleep }, 10),
         badge("perfect7", "ورد كامل", "7 أيام أكملت فيها الصباح والمساء والنوم", perfect, 7),
-        badge("tasbih1k", "ألف تسبيحة", "إجمالي 1000 تسبيحة", tasbeeh, 1000),
-        badge("tasbih10k", "سيد الذكر", "إجمالي 10000 تسبيحة", tasbeeh, 10000)
+        badge("tasbih1k", "ألف تسبيحة", "إجمالي 1000 تسبيحة", tasbeeh, 1000)
     )
 }
 
-fun unlockedAccents(badges: List<Badge>): Set<AccentTheme> {
-    val open = badges.filter { it.unlocked }.map { it.id }.toSet()
-    return AccentTheme.entries.filter { it.unlockBadge == null || it.unlockBadge in open }.toSet()
-}
+/** Color themes are available independently of milestones. */
+fun unlockedAccents(@Suppress("UNUSED_PARAMETER") badges: List<Badge>): Set<AccentTheme> =
+    AccentTheme.entries.toSet()
 
 // ───────────── الخريطة الحرارية ─────────────
 

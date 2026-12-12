@@ -17,13 +17,15 @@ class BaqiyatUiTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun googleSignInButton_isVisibleAndEnabled() {
+    fun remindersButton_isVisibleAndOpensCenter() {
         finishOnboardingIfNeeded()
         composeRule.onNodeWithText("المزيد").performClick()
         composeRule.onNodeWithText("الإعدادات").performClick()
-        composeRule.onNodeWithTag("google-sign-in-button")
+        composeRule.onNodeWithTag("reminders-settings-button")
             .assertIsDisplayed()
             .assertIsEnabled()
+            .performClick()
+        composeRule.onNodeWithText("التذكيرات والمنبهات").assertIsDisplayed()
     }
 
     @Test
@@ -42,6 +44,6 @@ class BaqiyatUiTest {
         } catch (_: AssertionError) {
             // The app may already have completed onboarding in a reused test installation.
         }
-        composeRule.onNodeWithText("وردك اليومي").assertIsDisplayed()
+        composeRule.onNodeWithText("تحدي اليوم").assertIsDisplayed()
     }
 }

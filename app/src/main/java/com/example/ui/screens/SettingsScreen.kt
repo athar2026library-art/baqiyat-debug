@@ -17,13 +17,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
+import com.example.ui.theme.AccentTheme
+import com.example.ui.theme.NightPalette
+import com.example.ui.theme.withAccent
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
@@ -31,13 +39,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.AppViewModel
-import com.example.ui.findActivity
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     viewModel: AppViewModel,
-    onOpenReminders: () -> Unit = {}
+    onOpenReminders: () -> Unit = {},
+    onBack: () -> Unit = {}
 ) {
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
@@ -49,41 +57,15 @@ fun SettingsScreen(
     val autoPlayEnabled by viewModel.autoPlayEnabled.collectAsStateWithLifecycle()
     val audioSpeed by viewModel.audioSpeed.collectAsStateWithLifecycle()
 
-    val userSignedIn by viewModel.userSignedIn.collectAsStateWithLifecycle()
-    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
-    val isSigningIn by viewModel.isSigningIn.collectAsStateWithLifecycle()
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val accent by viewModel.accentTheme.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val activity = context.findActivity()
-    var showDeleteConfirm by remember { mutableStateOf(false) }
-
-    if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("حذف الحساب نهائياً؟") },
-            text = {
-                Text("سيُحذف تقدمك السحابي والشكاوى وحساب تسجيل الدخول. لا يمكن التراجع.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteConfirm = false
-                        viewModel.deleteAccount()
-                    }
-                ) { Text("حذف", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("إلغاء") }
-            }
-        )
-    }
 
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text("الإعدادات", fontWeight = FontWeight.Bold) },
+                navigationIcon = { com.example.ui.components.BaqiyatBackButton(onBack) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = androidx.compose.ui.graphics.Color.Transparent
                 )
@@ -99,14 +81,12 @@ fun SettingsScreen(
         ) {
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (statusMessage.isNotBlank()) {
-                Text(
-                    statusMessage,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
+            Button(onClick = onOpenReminders, modifier = Modifier.fillMaxWidth().testTag("reminders-settings-button")) {
+                Icon(Icons.Default.Notifications, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("مركز التذكيرات والمنبهات")
             }
+            Spacer(Modifier.height(20.dp))
 
             Text("المظهر", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Spacer(modifier = Modifier.height(16.dp))
@@ -138,15 +118,32 @@ fun SettingsScreen(
                         valueRange = 16f..48f,
                         steps = 8
                     )
+                    SettingDivider()
+                    Text("لون الواجهة", style = MaterialTheme.typography.titleMedium)
+                    Text("جميع الألوان متاحة دون شروط.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        AccentTheme.entries.forEach { theme ->
+                            Column(
+                                Modifier.weight(1f).selectable(selected = accent == theme, role = Role.RadioButton,
+                                    onClick = { viewModel.setAccentTheme(theme.key) }).padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(Modifier.size(38.dp).clip(CircleShape)
+                                    .background(NightPalette.withAccent(theme).primary)
+                                    .border(if (accent == theme) 3.dp else 1.dp,
+                                        if (accent == theme) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                                        CircleShape))
+                                Text(theme.label, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
-            OutlinedButton(onClick = onOpenReminders, modifier = Modifier.fillMaxWidth()) {
-                Text("مركز التذكيرات والمنبهات")
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(Modifier.height(20.dp))
             Text("الصوت والتلاوة", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Spacer(modifier = Modifier.height(16.dp))
             Card(
@@ -161,10 +158,6 @@ fun SettingsScreen(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("التسجيلات البشرية المعتمدة", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("تُشغّل الأذكار بالصوت المطابق المحفوظ داخل التطبيق دون إنترنت.", style = MaterialTheme.typography.bodyMedium)
-                    NarratorPreview(audioSpeed)
-                    SettingDivider()
                     Text("سرعة التشغيل", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -178,16 +171,10 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    Text(
-                        "لا يعرض التطبيق ذكرًا في مكتبته إلا إذا توفّر له تسجيل بشري مطابق.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 18.sp
-                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(20.dp))
             Text("القراءة والتفاعل", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Spacer(modifier = Modifier.height(16.dp))
             Card(
@@ -227,97 +214,6 @@ fun SettingsScreen(
                     SettingSwitchRow("إخفاء الفضائل", hideVirtues, "قراءة النص فقط بدون تفاصيل إضافية") { viewModel.setHideVirtues(it) }
                     SettingDivider()
                     SettingSwitchRow("إخفاء المصادر", hideSources, "تبسيط شاشة القراءة") { viewModel.setHideSources(it) }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-            Text("المزامنة السحابية", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Spacer(modifier = Modifier.height(16.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        "المزامنة التلقائية تعمل في الخلفية كل 6 ساعات عند تسجيل الدخول.",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 20.sp
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    if (userSignedIn) {
-                        Text("تم تسجيل الدخول", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(onClick = { viewModel.syncData() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                            Text("مزامنة الآن")
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(onClick = { viewModel.signOut() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                            Text("تسجيل الخروج")
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        TextButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("حذف الحساب نهائياً", color = MaterialTheme.colorScheme.error)
-                        }
-                    } else {
-                        Text("سجّل الدخول أو أنشئ حساباً بالبريد الإلكتروني لحفظ تقدمك وتشغيل المساعد الذكي.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 21.sp)
-                        Spacer(modifier = Modifier.height(16.dp))
-                        OutlinedTextField(
-                            value = email,
-                            onValueChange = { email = it },
-                            modifier = Modifier.fillMaxWidth().testTag("email-auth-email"),
-                            label = { Text("البريد الإلكتروني") },
-                            placeholder = { Text("name@example.com") },
-                            singleLine = true,
-                            enabled = !isSigningIn
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            modifier = Modifier.fillMaxWidth().testTag("email-auth-password"),
-                            label = { Text("كلمة المرور") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true,
-                            enabled = !isSigningIn
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
-                            onClick = { viewModel.signInWithEmail(email.trim(), password) },
-                            modifier = Modifier.fillMaxWidth().testTag("email-sign-in-button"),
-                            shape = RoundedCornerShape(12.dp),
-                            enabled = !isSigningIn && email.isNotBlank() && password.isNotBlank()
-                        ) {
-                            Text(if (isSigningIn) "جارٍ التحقق..." else "تسجيل الدخول بالبريد")
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { viewModel.createAccountWithEmail(email.trim(), password) },
-                            modifier = Modifier.fillMaxWidth().testTag("email-create-account-button"),
-                            shape = RoundedCornerShape(12.dp),
-                            enabled = !isSigningIn && email.isNotBlank() && password.length >= 6
-                        ) {
-                            Text("إنشاء حساب جديد")
-                        }
-                        TextButton(
-                            onClick = { viewModel.sendPasswordReset(email.trim()) },
-                            modifier = Modifier.fillMaxWidth().testTag("email-password-reset-button"),
-                            enabled = !isSigningIn && email.isNotBlank()
-                        ) {
-                            Text("نسيت كلمة المرور؟ أرسل رابط الاستعادة")
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { activity?.let { viewModel.signIn(it) } },
-                            modifier = Modifier.fillMaxWidth().testTag("google-sign-in-button"),
-                            shape = RoundedCornerShape(12.dp),
-                            enabled = activity != null && !isSigningIn
-                        ) {
-                            Text("أو المتابعة باستخدام Google")
-                        }
-                    }
                 }
             }
 
@@ -363,34 +259,7 @@ fun SettingsScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(32.dp))
-        }
-    }
-}
-
-@Composable
-private fun ReminderTimeChoices(
-    label: String,
-    selected: String,
-    options: List<String>,
-    onSelect: (String) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TimeChoice(selected, onSelect, "وقت مخصص")
-        options.chunked(3).forEach { rowOptions ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                rowOptions.forEach { time ->
-                    FilterChip(
-                        selected = selected == time,
-                        onClick = { onSelect(time) },
-                        label = { Text(time) }
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.height(20.dp))
         }
     }
 }
@@ -421,40 +290,6 @@ private fun SettingSwitchRow(
             }
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-/** Preview the reviewed bundled male voice. */
-@Composable
-private fun NarratorPreview(rate: Float) {
-    val context = LocalContext.current
-    var showPreview by remember { mutableStateOf(false) }
-    Text("معاينة تسجيل بشري", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-    Text("استمع إلى أحد التسجيلات المعتمدة المحفوظة في التطبيق.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (!showPreview) {
-        OutlinedButton(onClick = { showPreview = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("معاينة الصوت العربي")
-        }
-    } else {
-        val player = remember(context.applicationContext) { com.example.ui.AudioPlayer(context.applicationContext) }
-        val sample = remember { com.example.data.RecordedAzkar.all().firstOrNull()?.text }
-        val ready = remember(player, sample) { sample?.let { player.hasHumanNarration(it) } == true }
-        val playing by player.isPlaying.collectAsStateWithLifecycle()
-        val error by player.error.collectAsStateWithLifecycle()
-        val narrationStatus by player.narrationStatus.collectAsStateWithLifecycle()
-        DisposableEffect(player) { onDispose { player.shutdown() } }
-        OutlinedButton(
-            onClick = {
-                if (playing) player.stop()
-                else sample?.let { player.playHumanNarration(it, 1, rate) }
-            },
-            enabled = ready,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (playing) "إيقاف المعاينة" else if (ready) "استمع إلى عينة" else "العينة المحلية قيد المراجعة") }
-        narrationStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        TextButton(onClick = { showPreview = false }) { Text("إغلاق المعاينة") }
     }
 }
 
@@ -500,133 +335,85 @@ fun RemindersScreen(viewModel: AppViewModel, onBack: () -> Unit) {
         context.startActivity(intent)
     }
 
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("التذكيرات والمنبهات") },
-            navigationIcon = { com.example.ui.components.BaqiyatBackButton(onBack) })
-    }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Text("مواعيد الذكر", style = MaterialTheme.typography.headlineSmall)
-            Text("اختر أوقاتك المناسبة حسب ساعة جهازك. الأوقات ليست مواقيت صلاة محسوبة.", style = MaterialTheme.typography.bodyMedium)
-            Text("التذكيرات", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Spacer(modifier = Modifier.height(16.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("تذكيرات الأذكار", fontSize = 16.sp)
-                            Text(
-                                "خصص أوقات الأذكار المسجلة وتذكير الجمعة",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = notificationsEnabled,
-                            onCheckedChange = { enabled ->
-                                if (
-                                    enabled &&
-                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.POST_NOTIFICATIONS
-                                    ) != PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    viewModel.setNotificationsEnabled(true)
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    viewModel.setNotificationsEnabled(enabled)
-                                }
-                            }
-                        )
+    var showDelivery by remember { mutableStateOf(false) }
+    val reminders = listOf(
+        ReminderUi("sabah", "أذكار الصباح", remindSabah, reminderSabahTime),
+        ReminderUi("masaa", "أذكار المساء", remindMasaa, reminderMasaaTime),
+        ReminderUi("sleep", "قبل النوم", remindSleep, reminderSleepTime),
+        ReminderUi("friday", "تذكير الجمعة", remindFriday, reminderFridayTime)
+    ).filter { it.id == "friday" || com.example.data.RecordedAzkar.available(it.id) }
+
+    Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        topBar = {
+            TopAppBar(title = { Text("التذكيرات والمنبهات") },
+                navigationIcon = { com.example.ui.components.BaqiyatBackButton(onBack) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
+        }
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            com.example.ui.components.GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                SettingSwitchRow("تفعيل التذكيرات", notificationsEnabled,
+                    if (notificationsEnabled && systemNotificationsAllowed) "مفعّلة" else "متوقفة أو محظورة من النظام") { enabled ->
+                    viewModel.setNotificationsEnabled(enabled)
+                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
-
-                    if (notificationsEnabled && !systemNotificationsAllowed) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("التذكيرات مفعّلة في التطبيق لكن النظام يمنعها.", color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = openNotificationSettings) { Text("فتح إعدادات الإشعارات") }
-                    }
-                    if (notificationsEnabled) {
-                        OutlinedButton(
-                            onClick = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    val posted = com.example.ui.NotificationWorker.showNotification(context,
-                                        "الباقيات", "هذا إشعار تجريبي للتأكد من وصول التذكيرات.", 1099)
-                                    reminderFeedback = if (posted) "أُرسل الإشعار التجريبي." else "النظام يمنع الإشعارات؛ افتح إعداداته."
-                                    systemNotificationsAllowed = com.example.ui.NotificationWorker.canNotify(context)
-                                }
-                            }, modifier = Modifier.fillMaxWidth()
-                        ) { Text("اختبار وصول الإشعار") }
-                        if (reminderFeedback.isNotBlank()) Text(reminderFeedback, style = MaterialTheme.typography.bodySmall)
-                        Text("قد يؤخر النظام الموعد عند تقييد البطارية. على ريدمي تأكد من السماح بالتشغيل في الخلفية.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-                        CustomRemindersPanel()
-                        SettingDivider()
-                        Text("المواعيد اليومية والجمعة", style = MaterialTheme.typography.titleLarge)
-                        Spacer(Modifier.height(12.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                        Spacer(Modifier.height(12.dp))
-
-                        SettingSwitchRow("أذكار الصباح", remindSabah) {
-                            viewModel.setReminderEnabled("sabah", it)
-                        }
-                        ReminderTimeChoices(
-                            label = "وقت الصباح",
-                            selected = reminderSabahTime,
-                            options = listOf("06:00", "07:00", "08:00", "09:00")
-                        ) { viewModel.setReminderTime("sabah", it) }
-
-                        SettingDivider()
-                        SettingSwitchRow("أذكار المساء", remindMasaa) {
-                            viewModel.setReminderEnabled("masaa", it)
-                        }
-                        ReminderTimeChoices(
-                            label = "وقت المساء",
-                            selected = reminderMasaaTime,
-                            options = listOf("17:00", "18:00", "19:00", "20:00")
-                        ) { viewModel.setReminderTime("masaa", it) }
-
-                        if (com.example.data.RecordedAzkar.forCategory("sleep").isNotEmpty()) {
-                        SettingDivider()
-                        SettingSwitchRow("قبل النوم", remindSleep) {
-                            viewModel.setReminderEnabled("sleep", it)
-                        }
-                        ReminderTimeChoices(
-                            label = "وقت ما قبل النوم",
-                            selected = reminderSleepTime,
-                            options = listOf("21:00", "22:00", "23:00")
-                        ) { viewModel.setReminderTime("sleep", it) }
-
-                        }
-
-                        SettingDivider()
-                        SettingSwitchRow("تذكير يوم الجمعة", remindFriday) {
-                            viewModel.setReminderEnabled("friday", it)
-                        }
-                        ReminderTimeChoices(
-                            label = "وقت تذكير الجمعة",
-                            selected = reminderFridayTime,
-                            options = listOf("09:00", "12:00", "15:00")
-                        ) { viewModel.setReminderTime("friday", it) }
-                    }
-                    SettingDivider()
-                    RainSettings(notificationsEnabled)
+                }
+                if (notificationsEnabled && !systemNotificationsAllowed) {
+                    Text("اسمح بالإشعارات من إعدادات النظام.", color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = openNotificationSettings) { Text("فتح إعدادات الإشعارات") }
                 }
             }
-
-
-            Spacer(Modifier.height(32.dp))
+            if (notificationsEnabled) {
+                com.example.ui.components.GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                    Text("المواعيد اليومية", style = MaterialTheme.typography.titleMedium)
+                    Text("حسب ساعة الجهاز، وليست مواقيت صلاة محسوبة.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(10.dp))
+                    reminders.forEachIndexed { index, reminder ->
+                        if (index > 0) HorizontalDivider(Modifier.padding(vertical = 7.dp))
+                        SettingSwitchRow(reminder.title, reminder.enabled) {
+                            viewModel.setReminderEnabled(reminder.id, it)
+                        }
+                        if (reminder.enabled) {
+                            TimeChoice(reminder.time, { viewModel.setReminderTime(reminder.id, it) }, "تغيير الوقت")
+                        }
+                    }
+                }
+                com.example.ui.components.GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                    CustomRemindersPanel()
+                }
+            }
+            com.example.ui.components.GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                RainSettings(notificationsEnabled)
+            }
+            com.example.ui.components.GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                OutlinedButton(onClick = { showDelivery = !showDelivery }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (showDelivery) "إخفاء خيارات وصول الإشعارات" else "خيارات وصول الإشعارات")
+                }
+                if (showDelivery) {
+                    Text("قد يؤخر النظام بعض المواعيد عند توفير البطارية.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = openNotificationSettings) { Text("إعدادات النظام") }
+                    OutlinedButton(onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            val posted = com.example.ui.NotificationWorker.showNotification(context,
+                                "الباقيات", "هذا إشعار تجريبي للتأكد من وصول التذكيرات.", 1099)
+                            reminderFeedback = if (posted) "أُرسل الإشعار التجريبي." else "النظام يمنع الإشعارات."
+                            systemNotificationsAllowed = com.example.ui.NotificationWorker.canNotify(context)
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("اختبار وصول الإشعار") }
+                    if (reminderFeedback.isNotBlank()) Text(reminderFeedback, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
+
+private data class ReminderUi(val id: String, val title: String, val enabled: Boolean, val time: String)

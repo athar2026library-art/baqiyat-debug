@@ -126,11 +126,7 @@ fun AppNavGraph(
                     viewModel = viewModel,
                     onNavigateToAzkar = { category -> navController.navigate("azkar/$category") },
                     onNavigateToSearch = { navController.navigate("search") },
-                    onNavigateToTasbih = { openTab("tasbih") },
-                    onNavigateToAssistant = { navController.navigate("ai_services") },
-                    onNavigateToJourney = { openTab("stats") },
-                    onNavigateToFavorites = { navController.navigate("favorites") },
-                    onNavigateToReminders = { navController.navigate("reminders") }
+                    onNavigateToAssistant = { navController.navigate("ai_services") }
                 )
             }
 
@@ -208,7 +204,8 @@ fun AppNavGraph(
             }
 
             composable("settings") {
-                SettingsScreen(viewModel = viewModel, onOpenReminders = { navController.navigate("reminders") })
+                SettingsScreen(viewModel = viewModel, onOpenReminders = { navController.navigate("reminders") },
+                    onBack = { navController.popBackStack() })
             }
 
             composable("reminders") {

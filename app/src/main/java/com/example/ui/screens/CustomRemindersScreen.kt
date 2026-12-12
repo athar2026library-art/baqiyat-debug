@@ -59,29 +59,15 @@ fun CustomRemindersPanel() {
     var editing by remember { mutableStateOf<CustomReminder?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<CustomReminder?>(null) }
-    Text("منبهاتي الشخصية", style = MaterialTheme.typography.titleLarge)
-    Text("أنشئ تذكيرًا بأي عبارة وموعد أو تكرار، وأجّله من الإشعار.", style = MaterialTheme.typography.bodyMedium)
-    if (Build.VERSION.SDK_INT >= 31 && !exact) {
-        Text("المواعيد تقريبية حتى تسمح بالمنبهات الدقيقة. حتى مع الإذن قد يؤخر النظام التذكير في وضع توفير الطاقة.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(onClick = {
-            runCatching { context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                Uri.parse("package:${context.packageName}"))) }
-        }, modifier = Modifier.fillMaxWidth()) { Text("السماح بالمنبهات الدقيقة") }
-    } else {
-        Text("التذكيرات حسب ساعة الجهاز؛ قد تتأخر في ظروف توفير الطاقة.", style = MaterialTheme.typography.bodySmall)
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        TextButton(onClick = {
-            com.example.ui.NotificationWorker.canNotify(context, com.example.ui.NotificationWorker.SOUND_CHANNEL)
-            runCatching { context.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                .putExtra(Settings.EXTRA_CHANNEL_ID, com.example.ui.NotificationWorker.SOUND_CHANNEL)) }
-        }) { Text("اختيار نغمة المنبه من إعدادات النظام") }
-    }
+    var showOptions by remember { mutableStateOf(false) }
+    Text("منبهاتي الشخصية", style = MaterialTheme.typography.titleMedium)
+    Text("عبارة تذكير بموعد يومي أو تكرار محدد.", style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(8.dp))
     Button(onClick = { editing = null; showEditor = true }, enabled = items.size < 30,
         modifier = Modifier.fillMaxWidth()) { Text("إضافة منبه شخصي") }
+    if (items.isEmpty()) Text("لا توجد منبهات شخصية بعد.", style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
     items.forEach { reminder ->
         Spacer(Modifier.height(10.dp))
         OutlinedCard(Modifier.fillMaxWidth()) {
@@ -109,6 +95,28 @@ fun CustomRemindersPanel() {
             }
         }
     }
+    TextButton(onClick = { showOptions = !showOptions }) {
+        Text(if (showOptions) "إخفاء خيارات المنبه" else "خيارات الدقة والصوت")
+    }
+    if (showOptions) {
+        Text("التذكيرات حسب ساعة الجهاز وقد يتأخر وصولها عند توفير الطاقة.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (Build.VERSION.SDK_INT >= 31 && !exact) {
+            OutlinedButton(onClick = {
+                runCatching { context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:${context.packageName}"))) }
+            }, modifier = Modifier.fillMaxWidth()) { Text("السماح بالمنبهات الدقيقة") }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            TextButton(onClick = {
+                com.example.ui.NotificationWorker.canNotify(context, com.example.ui.NotificationWorker.SOUND_CHANNEL)
+                runCatching { context.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, com.example.ui.NotificationWorker.SOUND_CHANNEL)) }
+            }) { Text("اختيار نغمة المنبه") }
+        }
+    }
+
     if (showEditor) {
         ReminderEditor(editing, onDismiss = { showEditor = false }) { text, interval, time, sound ->
             CustomReminders.save(context, editing?.id, text, interval, time, sound)
