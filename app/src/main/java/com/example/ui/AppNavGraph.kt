@@ -157,7 +157,8 @@ fun AppNavGraph(
                 FavoritesScreen(
                     viewModel = viewModel,
                     onNavigateBack = { navController.popBackStack() },
-                    onRead = { navController.navigate("azkar/favorites") }
+                    onRead = { navController.navigate("azkar/favorites") },
+                    onReadZekr = { id -> navController.navigate("azkar/recorded_$id?play=true") }
                 )
             }
 

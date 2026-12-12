@@ -17,6 +17,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
+data class AiReply(val text: String, val recordings: List<Zekr> = emptyList())
+
 /**
  * Runs a bundled Qwen instruction model on this device using LiteRT-LM.
  * No prompt or user message is sent to Gemini or any remote inference service.
@@ -67,14 +69,16 @@ class AiRepository(context: Context? = null) {
             .distinctBy { ArabicText.normalize(it.text) }
     }
 
-    suspend fun ask(message: String): String {
+    suspend fun ask(message: String): String = askReply(message).text
+
+    suspend fun askReply(message: String): AiReply {
         val clean = message.trim().take(MAX_INPUT_CHARS)
-        if (clean.length < 2) return "اكتب سؤالك أو صف ما تحتاج إليه من ذكر."
+        if (clean.length < 2) return AiReply("اكتب سؤالك أو صف ما تحتاج إليه من ذكر.")
         // The text and attribution always come from the local corpus, not model generation.
         val immediate = withContext(Dispatchers.Default) {
             val topic = findTopic(ArabicText.normalize(clean))
             val matches = selectMatches(clean, topic)
-            if (matches.isNotEmpty() || appContext == null) answerLocally(clean, topic, matches) else null
+            if (matches.isNotEmpty() || topic != null || appContext == null) answerLocally(clean, topic, matches) else null
         }
         if (immediate != null) return immediate
 
@@ -84,7 +88,7 @@ class AiRepository(context: Context? = null) {
             throw error
         } catch (_: Exception) {
             val fallback = answerLocally(clean)
-            "تعذر تشغيل النموذج المحلي على هذا الجهاز، لذلك عرضت أقرب نتيجة من قاعدة الأذكار المضمّنة:\n\n$fallback"
+            fallback.copy(text = "تعذر تشغيل النموذج المحلي على هذا الجهاز.\n\n${fallback.text}")
         }
     }
 
@@ -110,7 +114,7 @@ class AiRepository(context: Context? = null) {
 
     suspend fun suggestZekrForFeeling(feeling: String): String = ask(feeling)
 
-    private suspend fun classifyWithBundledModel(input: String): String = modelMutex.withLock {
+    private suspend fun classifyWithBundledModel(input: String): AiReply = modelMutex.withLock {
         val activeConversation = createConversationLocked()
         val codes = topics.joinToString("\n") { "${it.id}: ${it.title}" }
         val prompt = """
@@ -176,16 +180,17 @@ class AiRepository(context: Context? = null) {
         return model
     }
 
-    private fun answerLocally(rawInput: String, knownTopic: Topic? = null, knownMatches: List<Zekr>? = null): String {
+    private fun answerLocally(rawInput: String, knownTopic: Topic? = null, knownMatches: List<Zekr>? = null): AiReply {
         val input = ArabicText.normalize(rawInput.trim().take(MAX_INPUT_CHARS))
-        if (input.length < 2) return "اكتب سؤالك أو صف ما تحتاج إليه من ذكر."
+        if (input.length < 2) return AiReply("اكتب سؤالك أو صف ما تحتاج إليه من ذكر.")
         val topic = knownTopic ?: findTopic(input)
         val matches = knownMatches ?: selectMatches(input, topic)
         if (matches.isEmpty()) {
-            return "لم أجد تطابقًا واضحًا في قاعدة الأذكار المحلية. جرّب السؤال عن أذكار الصباح أو المساء أو النوم أو السفر أو الهم أو المرض."
+            val available = RecordedAzkar.categories.joinToString("، ") { it.title }
+            return AiReply("لم أجد تطابقًا في قاعدة الأذكار المحلية بتسجيل بشري معتمد. الأقسام المتاحة: $available.")
         }
         val heading = topic?.title ?: "أقرب الأذكار الموجودة في التطبيق"
-        return buildString {
+        return AiReply(buildString {
             appendLine("$heading:")
             appendLine()
             matches.forEachIndexed { index, item ->
@@ -197,7 +202,7 @@ class AiRepository(context: Context? = null) {
             }
             appendLine()
             append("الإجابة مستخرجة محليًا من بيانات التطبيق، دون اتصال بالإنترنت. تحقّق من المصدر عند الحاجة، وهذه ليست فتوى.")
-        }
+        }, matches)
     }
 
     private fun selectMatches(input: String, topic: Topic? = findTopic(ArabicText.normalize(input))): List<Zekr> {

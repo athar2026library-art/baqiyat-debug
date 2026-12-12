@@ -193,7 +193,7 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("تذكيرات الأذكار", fontSize = 16.sp)
                             Text(
-                                "خصص أوقات الصباح والمساء والنوم والجمعة",
+                                "خصص أوقات الأذكار المسجلة وتذكير الجمعة",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

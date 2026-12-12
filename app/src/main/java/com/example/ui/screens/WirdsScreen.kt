@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.CustomWird
+import com.example.data.RecordedAzkar
 import com.example.ui.AppViewModel
 import com.example.ui.components.BaqiyatBackButton
 import com.example.ui.components.BaqiyatButton
@@ -105,15 +106,16 @@ fun WirdsScreen(
             ) {
                 item { BaqiyatButton(text = "ورد جديد", onClick = { onEdit(null) }, modifier = Modifier.fillMaxWidth()) }
                 items(wirds, key = { it.id }) { w ->
+                    val available = remember(w) { RecordedAzkar.resolveWird(w).size }
                     GlassCard(
                         Modifier.fillMaxWidth(),
-                        onClick = { onRead(w.id) },
+                        onClick = if (available > 0) ({ onRead(w.id) }) else null,
                         clickLabel = "اقرأ ${w.name}",
                         contentPadding = PaddingValues(start = 20.dp, top = 16.dp, bottom = 8.dp, end = 8.dp)
                     ) {
                         Text(w.name, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "${w.ids.size} أذكار",
+                            if (available == 0) "لا تسجيلات متاحة — عدّل الورد" else "$available أذكار مسجلة",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

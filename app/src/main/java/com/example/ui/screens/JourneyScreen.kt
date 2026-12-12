@@ -121,7 +121,7 @@ fun JourneyScreen(viewModel: AppViewModel) {
         }
     }
     val info = remember(all, today) { computeStreak(all, today) }
-    val badges = remember(all, info) { computeBadges(all, info) }
+    val badges = remember(all, info) { computeBadges(all, info).filter { it.id !in setOf("sleep10", "perfect7") || it.unlocked || com.example.data.RecordedAzkar.available("sleep") } }
     val unlocked = remember(badges) { unlockedAccents(badges) }
     val summary = remember(all, today) { weeklySummary(all, today) }
     val week = remember(recent) { buildWeekChart(recent) }

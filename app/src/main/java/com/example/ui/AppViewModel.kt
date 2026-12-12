@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.AiRepository
+import com.example.data.AiReply
 import com.example.data.AuthRepository
 import com.example.data.AzkarCategory
 import com.example.data.CategoryDefaults
@@ -294,6 +295,7 @@ class AppViewModel(
         viewModelScope.launch { settingsRepository.toggleFavorite(id) }
     }
     fun saveAiZekr(text: String) {
+        if (RecordedAzkar.fromSavedReply(text).isEmpty()) return
         viewModelScope.launch {
             settingsRepository.saveAiZekr(text)
             _statusMessage.value = "تم حفظ إجابة المساعد في «أذكاري»."
@@ -341,16 +343,16 @@ class AppViewModel(
             val startedAt = android.os.SystemClock.elapsedRealtime()
             try {
                 val reply = try {
-                    aiRepository.ask(message)
+                    aiRepository.askReply(message)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    "تعذر البحث في البيانات المحلية. أعد صياغة السؤال وحاول مرة أخرى."
+                    AiReply("تعذر البحث في البيانات المحلية. أعد صياغة السؤال وحاول مرة أخرى.")
                 }
                 if (generation != aiRequestGeneration) return@launch
                 _lastAiLatencyMs.value = android.os.SystemClock.elapsedRealtime() - startedAt
                 _chatMessages.update { list ->
-                    list.filterNot { it.isLoading } + ChatMessage(reply, isUser = false, actionsEnabled = true)
+                    list.filterNot { it.isLoading } + ChatMessage(reply.text, isUser = false, recordings = reply.recordings)
                 }
             } finally {
                 if (generation == aiRequestGeneration) {

@@ -43,4 +43,23 @@ class AiRepositoryTest {
         assertTrue(answer.contains("قاعدة الأذكار المحلية"))
         assertTrue(!answer.contains("Gemini"))
     }
+
+    @Test
+    fun assistantReplyCarriesExactRecordedItemsRatherThanFormattedText() = runBlocking {
+        val reply = repository.askReply("ما أذكار الصباح؟")
+        assertTrue(reply.recordings.isNotEmpty())
+        assertTrue(reply.recordings.all(RecordedAzkar::contains))
+        assertTrue(reply.recordings.all { reply.text.contains(it.text) })
+        assertTrue(RecordedAzkar.fromSavedReply(reply.text).map { it.text }.toSet() ==
+            reply.recordings.map { it.text }.toSet())
+    }
+
+    @Test
+    fun unavailableMosqueGivesNoPlaybackOrSaveItems() = runBlocking {
+        val reply = repository.askReply("ما أذكار المسجد؟")
+        if (!RecordedAzkar.available("mosque")) {
+            assertTrue(reply.recordings.isEmpty())
+            assertTrue(reply.text.contains("لم أجد تطابقًا"))
+        }
+    }
 }

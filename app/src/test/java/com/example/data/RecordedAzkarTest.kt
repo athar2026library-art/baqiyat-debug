@@ -18,4 +18,21 @@ class RecordedAzkarTest {
         assertTrue(RecordedAzkar.search("اللهم").all(RecordedAzkar::contains))
         assertTrue(RecordedAzkar.byIds(AzkarData.all().map { it.id }.toSet()).all(RecordedAzkar::contains))
     }
+
+    @Test fun savedAndLegacyWirdDataCannotExposeUnrecordedItems() {
+        val recorded = RecordedAzkar.all().first()
+        val missing = AzkarData.all().first { !RecordedAzkar.contains(it) }
+        val mixed = "1. ${recorded.text}\nالمصدر: ${recorded.source}\n2. ${missing.text}"
+        assertEquals(listOf(recorded.text), RecordedAzkar.fromSavedReply(mixed).map { it.text })
+        assertTrue(RecordedAzkar.fromSavedReply("جزء من ${recorded.text}").isEmpty())
+        assertTrue(RecordedAzkar.fromSavedReply("1. ${missing.text}").isEmpty())
+        assertEquals(listOf(recorded.id), RecordedAzkar.resolveWird(CustomWird("id", "قديم", listOf(missing.id, recorded.id))).map { it.id })
+        assertNull(RecordedAzkar.byId(missing.id))
+    }
+
+    @Test fun topicSearchIncludesRecordedBookChapters() {
+        val available = RecordedAzkar.forCategory("sabah")
+        assertTrue(available.isNotEmpty())
+        assertTrue(available.all { item -> RecordedAzkar.search("الصباح").any { it.id == item.id } })
+    }
 }

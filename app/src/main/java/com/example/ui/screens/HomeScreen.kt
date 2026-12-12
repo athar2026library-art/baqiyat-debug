@@ -228,19 +228,21 @@ private fun DailyChallengeCard(
     onOpenSabah: () -> Unit,
     onOpenMasaa: () -> Unit
 ) {
-    val both = sabahDone && masaaDone
+    val sabahAvailable = RecordedAzkar.available("sabah")
+    val masaaAvailable = RecordedAzkar.available("masaa")
+    val both = (!sabahAvailable || sabahDone) && (!masaaAvailable || masaaDone)
     GlassCard(Modifier.fillMaxWidth()) {
         Text("تحدي اليوم", style = MaterialTheme.typography.titleMedium, color = Baqiyat.colors.primary)
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            if (both) "أحسنت — أكملت ورد الصباح والمساء." else "أكمل أذكار الصباح والمساء لتحصل على نجمة اليوم.",
+            if (both) "أحسنت — أكملت الأذكار اليومية المتاحة." else "أكمل الأذكار اليومية المتاحة لتحصل على نجمة اليوم.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BaqiyatChip(if (sabahDone) "الصباح ✓" else "الصباح", selected = sabahDone, onClick = onOpenSabah)
-            BaqiyatChip(if (masaaDone) "المساء ✓" else "المساء", selected = masaaDone, onClick = onOpenMasaa)
+            if (sabahAvailable) BaqiyatChip(if (sabahDone) "الصباح ✓" else "الصباح", selected = sabahDone, onClick = onOpenSabah)
+            if (masaaAvailable) BaqiyatChip(if (masaaDone) "المساء ✓" else "المساء", selected = masaaDone, onClick = onOpenMasaa)
             BaqiyatChip("$tasbeehToday تسبيحة", enabled = false)
         }
     }

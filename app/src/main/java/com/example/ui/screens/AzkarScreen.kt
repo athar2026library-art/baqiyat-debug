@@ -49,7 +49,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AzkarData
 import com.example.data.RecordedAzkar
 import com.example.data.CategoryDefaults
-import com.example.data.CustomWirds
 import com.example.data.HisnAlMuslimData
 import com.example.data.Zekr
 import com.example.ui.AppViewModel
@@ -70,13 +69,15 @@ fun AzkarScreen(
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val isCustomWird = category.startsWith("wird_")
-    val isSnapshotMode = category == "favorites" || isCustomWird
+    val isSingleRecording = category.startsWith("recorded_")
+    val isSnapshotMode = category == "favorites" || isCustomWird || isSingleRecording
     val customWird = if (isCustomWird) customWirds.firstOrNull { "wird_${it.id}" == category } else null
     val fallbackAzkar = remember(category, customWirds, favorites) {
         when {
             category == "favorites" -> RecordedAzkar.byIds(favorites)
+            isSingleRecording -> listOfNotNull(category.removePrefix("recorded_").toIntOrNull()?.let(RecordedAzkar::byId))
             isCustomWird -> customWirds.firstOrNull { "wird_${it.id}" == category }
-                ?.let { CustomWirds.resolve(it, RecordedAzkar.all()) }.orEmpty()
+                ?.let(RecordedAzkar::resolveWird).orEmpty()
             else -> RecordedAzkar.forCategory(category)
         }
     }
@@ -86,6 +87,7 @@ fun AzkarScreen(
     val title = when {
         category == "favorites" -> "المفضلة"
         isCustomWird -> customWird?.name ?: "وردي"
+        isSingleRecording -> "الذكر"
         CategoryDefaults.isBuiltIn(category) -> AzkarData.titleFor(category)
         else -> categories.firstOrNull { it.id == category }?.title ?: "الأذكار"
     }
@@ -102,6 +104,7 @@ fun AzkarScreen(
     val autoPlayEnabled by viewModel.autoPlayEnabled.collectAsStateWithLifecycle()
     val audioSpeed by viewModel.audioSpeed.collectAsStateWithLifecycle()
     var commandAutoPlay by remember(category, playOnOpen) { mutableStateOf(playOnOpen) }
+    var autoPaused by remember(category) { mutableStateOf(false) }
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var countRemaining by remember { mutableIntStateOf(1) }
@@ -267,13 +270,10 @@ fun AzkarScreen(
         ((currentZekr.repeatCount - countRemaining).toFloat() / currentZekr.repeatCount.coerceAtLeast(1))
     val readingProgress = (completedItems / azkarList.size.coerceAtLeast(1)).coerceIn(0f, 1f)
 
-    LaunchedEffect(currentIndex, autoPlayEnabled) {
-        if (isInitialized) {
-            audioPlayer.stop()
-            if (autoPlayEnabled || commandAutoPlay) {
-                delay(350)
-                playCurrentZekr(countRemaining.coerceAtLeast(1), true)
-            }
+    LaunchedEffect(currentIndex, autoPlayEnabled, commandAutoPlay, autoPaused) {
+        if (isInitialized && !autoPaused && (autoPlayEnabled || commandAutoPlay)) {
+            delay(350)
+            if (!autoPaused) playCurrentZekr(countRemaining.coerceAtLeast(1), true)
         }
     }
 
@@ -310,9 +310,15 @@ fun AzkarScreen(
                     },
                     actions = {
                         FilterChip(
-                            selected = autoPlayEnabled,
-                            onClick = { viewModel.setAutoPlay(!autoPlayEnabled) },
-                            label = { Text(if (autoPlayEnabled) "تلقائي" else "يدوي", fontSize = 12.sp) }
+                            selected = !autoPaused && (autoPlayEnabled || commandAutoPlay),
+                            onClick = {
+                                val enable = autoPaused || !(autoPlayEnabled || commandAutoPlay)
+                                autoPaused = !enable
+                                commandAutoPlay = false
+                                if (!enable) audioPlayer.stop()
+                                viewModel.setAutoPlay(enable)
+                            },
+                            label = { Text(if (!autoPaused && (autoPlayEnabled || commandAutoPlay)) "تلقائي" else "يدوي", fontSize = 12.sp) }
                         )
                         TextButton(onClick = { viewModel.setFontSize((fontSize - 2f).coerceAtLeast(16f)) }) {
                             Text("A-", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -358,18 +364,19 @@ fun AzkarScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilledTonalIconButton(onClick = {
-                            if (isPlaying) { commandAutoPlay = false; audioPlayer.stop() }
-                            else playCurrentZekr(1, false)
+                            autoPaused = true
+                            commandAutoPlay = false
+                            if (isPlaying) audioPlayer.stop() else playCurrentZekr(1, false)
                         }) {
                             Icon(
                                 if (isPlaying) Icons.Default.Stop else Icons.Default.VolumeUp,
                                 contentDescription = if (isPlaying) "إيقاف" else "استماع"
                             )
                         }
-                        FilledTonalIconButton(onClick = { playCurrentZekr(3, false) }) {
+                        FilledTonalIconButton(onClick = { autoPaused = true; playCurrentZekr(3, false) }) {
                             Icon(Icons.Default.Repeat, contentDescription = "تكرار 3 مرات")
                         }
-                        FilledTonalIconButton(onClick = { playCurrentZekr(5, false) }) {
+                        FilledTonalIconButton(onClick = { autoPaused = true; playCurrentZekr(5, false) }) {
                             Icon(Icons.Default.RepeatOne, contentDescription = "تكرار 5 مرات")
                         }
                     }

@@ -4,7 +4,7 @@ import com.example.ui.components.BaqiyatBackButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +33,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.horizontalScroll
 import com.example.ui.AppViewModel
 import com.example.ui.ChatMessage
+import com.example.data.RecordedAzkar
+import com.example.data.Zekr
+import com.example.data.AzkarData
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,6 +56,7 @@ fun AiServicesScreen(
     val isAudioPlaying by audioPlayer.isPlaying.collectAsStateWithLifecycle()
     val audioError by audioPlayer.error.collectAsStateWithLifecycle()
     val narrationStatus by audioPlayer.narrationStatus.collectAsStateWithLifecycle()
+    var activeRecording by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
     DisposableEffect(audioPlayer) {
         onDispose { audioPlayer.shutdown() }
@@ -71,6 +75,8 @@ fun AiServicesScreen(
                     onOpenRoute("azkar/${command.category}?play=true")
                     "تم فتح الأذكار وطلب تشغيل الصوت."
                 }
+                is com.example.ui.AssistantCommand.Unavailable ->
+                    "قسم ${AzkarData.titleFor(command.category)} غير متاح حاليًا؛ لا يوجد له تسجيل مطابق."
                 com.example.ui.AssistantCommand.Connectivity, com.example.ui.AssistantCommand.Wifi -> {
                     val wifi = command == com.example.ui.AssistantCommand.Wifi
                     val action = if (android.os.Build.VERSION.SDK_INT >= 29) {
@@ -207,17 +213,20 @@ fun AiServicesScreen(
             audioError?.let { error ->
                 item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
-            items(messages) { message ->
+            itemsIndexed(messages) { messageIndex, message ->
                 ChatBubble(
                     message = message,
                     isSaved = savedAiAzkar.contains(message.text),
-                    isAudioPlaying = isAudioPlaying,
+                    playingId = activeRecording?.takeIf { isAudioPlaying && it.first == messageIndex }?.second,
                     onSave = { viewModel.saveAiZekr(message.text) },
-                    onPlay = {
-                        if (isAudioPlaying) {
+                    onPlay = { zekr ->
+                        val key = messageIndex to zekr.id
+                        if (isAudioPlaying && activeRecording == key) {
                             audioPlayer.stop()
+                            activeRecording = null
                         } else {
-                            audioPlayer.playHumanNarration(extractDuaForSpeech(message.text), 1, audioSpeed)
+                            activeRecording = key
+                            audioPlayer.playHumanNarration(zekr.text, 1, audioSpeed)
                         }
                     }
                 )
@@ -255,17 +264,13 @@ fun AiServicesScreen(
 }
 
 private val MOODS = listOf(
-    "قلق" to "أشعر بالقلق",
-    "حزن" to "أشعر بالحزن",
-    "ضيق" to "أشعر بضيق في صدري",
-    "خوف" to "أشعر بالخوف",
-    "شكر" to "أريد أن أشكر الله",
-    "فرح" to "أشعر بالفرح والسرور",
-    "سفر" to "أنا مسافر الآن",
-    "استخارة" to "أريد أن أستخير الله في أمر",
-    "مرض" to "أنا أو أحد أحبابي مريض",
-    "توبة" to "أريد التوبة والاستغفار"
-)
+    Triple("قلق", "أشعر بالقلق", "worry"),
+    Triple("حزن", "أشعر بالحزن", "worry"),
+    Triple("ضيق", "أشعر بضيق في صدري", "distress"),
+    Triple("خوف", "أشعر بالخوف", "worry"),
+    Triple("سفر", "أنا مسافر الآن", "travel"),
+    Triple("مرض", "أنا أو أحد أحبابي مريض", "illness")
+).filter { RecordedAzkar.available(it.third) }.map { it.first to it.second }
 
 /** رقائق شعور سريعة قبل الكتابة: تُرسل طلباً جاهزاً للمساعد. */
 @Composable
@@ -294,9 +299,9 @@ private fun MoodChips(onPick: (String) -> Unit) {
 fun ChatBubble(
     message: ChatMessage,
     isSaved: Boolean = false,
-    isAudioPlaying: Boolean = false,
+    playingId: Int? = null,
     onSave: () -> Unit = {},
-    onPlay: () -> Unit = {}
+    onPlay: (Zekr) -> Unit = {}
 ) {
     val alignment = if (message.isUser) Alignment.CenterStart else Alignment.CenterEnd
     val bubbleColor = if (message.isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
@@ -324,48 +329,26 @@ fun ChatBubble(
                         fontSize = 16.sp,
                         lineHeight = 24.sp
                     )
-                    if (message.actionsEnabled && !message.isUser && !message.isLoading) {
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(onClick = onPlay) {
-                                androidx.compose.material3.Icon(
-                                    if (isAudioPlaying) Icons.Default.Stop
-                                    else Icons.Default.PlayArrow,
-                                    contentDescription = null
-                                )
+                    if (!message.isUser && !message.isLoading && message.recordings.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        message.recordings.forEachIndexed { index, zekr ->
+                            val playing = playingId == zekr.id
+                            TextButton(onClick = { onPlay(zekr) }) {
+                                Icon(if (playing) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (isAudioPlaying) "إيقاف الصوت" else "استماع")
+                                Text(if (playing) "إيقاف الذكر ${index + 1}" else "استماع للذكر ${index + 1}")
                             }
-                            TextButton(onClick = onSave, enabled = !isSaved) {
-                                androidx.compose.material3.Icon(
-                                    if (isSaved) Icons.Default.Check
-                                    else Icons.Default.BookmarkAdd,
-                                    contentDescription = null
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(if (isSaved) "محفوظ في أذكاري" else "أضف إلى أذكاري")
-                            }
+                        }
+                        TextButton(onClick = onSave, enabled = !isSaved) {
+                            Icon(if (isSaved) Icons.Default.Check else Icons.Default.BookmarkAdd, contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isSaved) "محفوظ في أذكاري" else "أضف إلى أذكاري")
                         }
                     }
                 }
             }
         }
     }
-}
-
-private fun extractDuaForSpeech(reply: String): String {
-    val heading = Regex("(?m)^\\s*(?:\\*\\*)?الذكر(?:\\*\\*)?\\s*[:：]\\s*")
-    val match = heading.find(reply) ?: return reply
-    val start = match.range.last + 1
-    val tail = reply.substring(start)
-    val nextSection = Regex("(?m)^\\s*(?:\\*\\*)?(?:فضله|الفضل|المصدر|المرجع)(?:\\*\\*)?\\s*[:：]")
-        .find(tail)
-    val dua = if (nextSection == null) tail else tail.substring(0, nextSection.range.first)
-    return dua.trim().ifBlank { reply }
 }
 
 @Composable

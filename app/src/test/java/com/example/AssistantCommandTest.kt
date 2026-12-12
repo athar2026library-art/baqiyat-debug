@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.ui.AssistantCommand
+import com.example.data.RecordedAzkar
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -20,5 +21,15 @@ class AssistantCommandTest {
         assertNull(AssistantCommand.parse("لا تشغل الاتصال"))
         assertNull(AssistantCommand.parse("شغل الاتصال واحذف حسابي"))
         assertNull(AssistantCommand.parse("هل أذكار الصباح صحيحة؟"))
+    }
+
+    @Test fun refusesEmptyCategoryAndAllowsAvailableRain() {
+        if (!RecordedAzkar.available("mosque")) {
+            assertEquals(AssistantCommand.Unavailable("mosque"), AssistantCommand.parse("افتح أذكار المسجد"))
+            assertEquals(AssistantCommand.Unavailable("mosque"), AssistantCommand.parse("شغّل أذكار المساجد"))
+        }
+        if (RecordedAzkar.available("weather")) {
+            assertEquals(AssistantCommand.Read("weather"), AssistantCommand.parse("شغّل دعاء المطر"))
+        }
     }
 }

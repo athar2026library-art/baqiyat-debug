@@ -22,6 +22,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -51,10 +52,14 @@ import com.example.ui.theme.ZekrTextStyle
 fun FavoritesScreen(
     viewModel: AppViewModel,
     onNavigateBack: () -> Unit,
-    onRead: () -> Unit
+    onRead: () -> Unit,
+    onReadZekr: (Int) -> Unit = {}
 ) {
     val ids by viewModel.favorites.collectAsStateWithLifecycle()
     val savedAiAzkar by viewModel.savedAiAzkar.collectAsStateWithLifecycle()
+    val recordedReplies = remember(savedAiAzkar) { savedAiAzkar.mapNotNull { saved ->
+        RecordedAzkar.fromSavedReply(saved).takeIf { it.isNotEmpty() }?.let { saved to it }
+    } }
     val items = remember(ids) { RecordedAzkar.byIds(ids) }
     val context = LocalContext.current
     val p = Baqiyat.colors
@@ -69,7 +74,7 @@ fun FavoritesScreen(
             )
         }
     ) { padding ->
-        if (items.isEmpty() && savedAiAzkar.isEmpty()) {
+        if (items.isEmpty() && recordedReplies.isEmpty()) {
             Column(
                 Modifier.fillMaxSize().padding(padding).padding(32.dp),
                 verticalArrangement = Arrangement.Center,
@@ -133,7 +138,7 @@ fun FavoritesScreen(
                     }
                 }
 
-                if (savedAiAzkar.isNotEmpty()) {
+                if (recordedReplies.isNotEmpty()) {
                     item {
                         Text(
                             "أذكاري المحفوظة من المساعد",
@@ -142,19 +147,21 @@ fun FavoritesScreen(
                             modifier = Modifier.padding(top = 12.dp)
                         )
                     }
-                    items(savedAiAzkar, key = { "ai:$it" }) { saved ->
+                    items(recordedReplies, key = { "ai:${it.first}" }) { (saved, recorded) ->
                         GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
-                            Text(
-                                saved,
-                                style = ZekrTextStyle.copy(fontSize = 17.sp, lineHeight = 30.sp),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            recorded.forEach { zekr ->
+                                Text(zekr.text, style = ZekrTextStyle.copy(fontSize = 17.sp, lineHeight = 30.sp),
+                                    color = MaterialTheme.colorScheme.onSurface)
+                                Text(zekr.source, style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { onReadZekr(zekr.id) }) { Text("استماع") }
+                                Spacer(Modifier.height(6.dp))
+                            }
                             Spacer(Modifier.height(8.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End
                             ) {
-                                IconButton(onClick = { runCatching { ShareHelper.shareZekrAsImage(context, saved, "إجابة المساعد الذكي") } }) {
+                                IconButton(onClick = { runCatching { ShareHelper.shareZekrAsImage(context, recorded.joinToString("\n\n") { it.text + "\n" + it.source }, "أذكار مسجلة") } }) {
                                     Icon(Icons.Default.Share, contentDescription = "مشاركة", tint = p.primary)
                                 }
                                 IconButton(onClick = { viewModel.removeAiZekr(saved) }) {

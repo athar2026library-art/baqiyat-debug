@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
  *
  * Recording URLs are content metadata, not bundled API credentials.
  */
-class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
+class AudioPlayer(context: Context, enableTts: Boolean = false) : TextToSpeech.OnInitListener {
     private val appContext = context.applicationContext
     private var tts: TextToSpeech? = null
     @Volatile private var isInitialized = false
@@ -74,7 +74,7 @@ class AudioPlayer(context: Context) : TextToSpeech.OnInitListener {
     private val synthesisTimeout = Runnable { networkSynthesis?.let { completeNetworkSynthesis(it.id, false) } }
 
     init {
-        tts = TextToSpeech(appContext, this)
+        if (enableTts) tts = TextToSpeech(appContext, this)
     }
 
     override fun onInit(status: Int) {

@@ -72,7 +72,7 @@ fun SearchScreen(
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
                     items(results, key = { it.id }) { zekr ->
-                        SearchResultCard(zekr) { onOpenCategory(zekr.category) }
+                        SearchResultCard(zekr) { onOpenCategory("recorded_${zekr.id}") }
                     }
                 }
             }

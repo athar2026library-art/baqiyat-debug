@@ -55,7 +55,7 @@ import com.example.ui.theme.zekrStyle
 fun WirdEditorScreen(viewModel: AppViewModel, wirdId: String?, onDone: () -> Unit) {
     val existing = remember(wirdId) { viewModel.customWirds.value.firstOrNull { it.id == wirdId } }
     var name by rememberSaveable(wirdId) { mutableStateOf(existing?.name.orEmpty()) }
-    var selected by rememberSaveable(wirdId) { mutableStateOf(ArrayList(existing?.ids.orEmpty())) }
+    var selected by rememberSaveable(wirdId) { mutableStateOf(ArrayList(existing?.ids.orEmpty().filter { RecordedAzkar.byId(it) != null })) }
     var query by rememberSaveable { mutableStateOf("") }
     val all = remember { RecordedAzkar.all() }
     val shown = remember(query) {
@@ -68,7 +68,8 @@ fun WirdEditorScreen(viewModel: AppViewModel, wirdId: String?, onDone: () -> Uni
         }
     }
     val p = Baqiyat.colors
-    val canSave = CustomWirds.cleanName(name).isNotEmpty() && selected.isNotEmpty()
+    val availableSelected = selected.filter { RecordedAzkar.byId(it) != null }
+    val canSave = CustomWirds.cleanName(name).isNotEmpty() && availableSelected.isNotEmpty()
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -82,14 +83,14 @@ fun WirdEditorScreen(viewModel: AppViewModel, wirdId: String?, onDone: () -> Uni
         bottomBar = {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                 BaqiyatButton(
-                    text = "حفظ الورد (${selected.size})",
+                    text = "حفظ الورد (${availableSelected.size})",
                     enabled = canSave,
                     onClick = {
                         viewModel.saveCustomWird(
                             CustomWird(
                                 id = wirdId ?: CustomWirds.newId(),
                                 name = CustomWirds.cleanName(name),
-                                ids = selected.toList()
+                                ids = availableSelected.toList()
                             )
                         )
                         onDone()
@@ -127,7 +128,7 @@ fun WirdEditorScreen(viewModel: AppViewModel, wirdId: String?, onDone: () -> Uni
             }
             item {
                 Text(
-                    "اختر الأذكار بالترتيب الذي تريد قراءتها به. المختار: ${selected.size}",
+                    "اختر الأذكار بالترتيب الذي تريد قراءتها به. المختار: ${availableSelected.size}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

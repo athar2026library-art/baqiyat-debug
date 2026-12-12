@@ -107,6 +107,11 @@ object RainAlerts {
     }
 
     @Synchronized
+    internal fun clearWetState(context: Context, expectedArea: RainArea) {
+        if (area(context) == expectedArea) prefs(context).edit().remove("wet").apply()
+    }
+
+    @Synchronized
     internal fun applyReading(context: Context, expectedArea: RainArea, wet: Boolean) {
         if (!enabled(context) || area(context) != expectedArea) return
         val p = prefs(context)
@@ -127,10 +132,14 @@ class RainWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val area = RainAlerts.area(ctx) ?: return Result.success()
         val settings = SettingsRepository(ctx.dataStore)
         if (!RainAlerts.enabled(ctx) || !settings.notificationsEnabledFlow.first() ||
-            !NotificationWorker.canNotify(ctx)) return Result.success()
+            !NotificationWorker.canNotify(ctx)) {
+            RainAlerts.clearWetState(ctx, area)
+            return Result.success()
+        }
         return try {
             val raining = RainAlerts.isRaining(area)
-            if (settings.notificationsEnabledFlow.first()) RainAlerts.applyReading(ctx, area, raining)
+            if (settings.notificationsEnabledFlow.first() && NotificationWorker.canNotify(ctx)) RainAlerts.applyReading(ctx, area, raining)
+            else RainAlerts.clearWetState(ctx, area)
             Result.success()
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) { Result.retry() }

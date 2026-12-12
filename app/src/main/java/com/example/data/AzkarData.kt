@@ -189,7 +189,7 @@ object AzkarData {
         }
 
         return all().filter { zekr ->
-            zekr.category in topics ||
+            (zekr.category in topics || HisnAlMuslimData.chapterFor(zekr.category)?.let { categoryForHisnChapter(it.order) in topics } == true) ||
                 ArabicText.normalize(zekr.text).contains(q) ||
                 ArabicText.normalize(zekr.source).contains(q) ||
                 ArabicText.normalize(zekr.fadl).contains(q) ||
