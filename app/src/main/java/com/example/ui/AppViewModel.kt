@@ -163,14 +163,7 @@ class AppViewModel(
     private val _lastAiLatencyMs = MutableStateFlow<Long?>(null)
     val lastAiLatencyMs: StateFlow<Long?> = _lastAiLatencyMs.asStateFlow()
 
-    private val _chatMessages = MutableStateFlow(
-        listOf(
-            ChatMessage(
-                "السلام عليكم، أنا المساعد المحلي. جرّب: شغّل أذكار الصباح، افتح المسبحة، أو شغّل الاتصال. وأبحث في الأذكار والمصادر المضمّنة على جهازك.",
-                isUser = false
-            )
-        )
-    )
+    private val _chatMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val chatMessages: StateFlow<List<ChatMessage>> = _chatMessages.asStateFlow()
 
     // User account status is kept separate from the anonymous session used only for AI access.
@@ -337,7 +330,7 @@ class AppViewModel(
         _isLoadingAi.value = true
         _chatMessages.update {
             it + ChatMessage(message, isUser = true) +
-                ChatMessage("جارٍ البحث في الأذكار المحلية…", isUser = false, isLoading = true)
+                ChatMessage("جارٍ البحث والتحقق…", isUser = false, isLoading = true)
         }
         aiJob = viewModelScope.launch {
             val startedAt = android.os.SystemClock.elapsedRealtime()
@@ -347,12 +340,13 @@ class AppViewModel(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    AiReply("تعذر البحث في البيانات المحلية. أعد صياغة السؤال وحاول مرة أخرى.")
+                    AiReply("تعذر البحث الآن. حاول مجددًا.")
                 }
                 if (generation != aiRequestGeneration) return@launch
                 _lastAiLatencyMs.value = android.os.SystemClock.elapsedRealtime() - startedAt
                 _chatMessages.update { list ->
-                    list.filterNot { it.isLoading } + ChatMessage(reply.text, isUser = false, recordings = reply.recordings)
+                    list.filterNot { it.isLoading } + ChatMessage(reply.text, isUser = false, recordings = reply.recordings,
+                        evidence = reply.evidence, sourceUrl = reply.sourceUrl, shareable = reply.shareable)
                 }
             } finally {
                 if (generation == aiRequestGeneration) {

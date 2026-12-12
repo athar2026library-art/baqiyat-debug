@@ -30,10 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.horizontalScroll
 import com.example.ui.AppViewModel
 import com.example.ui.ChatMessage
-import com.example.data.RecordedAzkar
+import com.example.data.HadithEvidence
+import com.example.ui.ShareHelper
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.data.Zekr
 import com.example.data.AzkarData
 
@@ -46,9 +47,6 @@ fun AiServicesScreen(
 ) {
     val messages by viewModel.chatMessages.collectAsState()
     val isLoadingAi by viewModel.isLoadingAi.collectAsState()
-    val aiAccessReady by viewModel.aiAccessReady.collectAsStateWithLifecycle()
-    val isPreparingAiAccess by viewModel.isPreparingAiAccess.collectAsStateWithLifecycle()
-    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val savedAiAzkar by viewModel.savedAiAzkar.collectAsStateWithLifecycle()
     val audioSpeed by viewModel.audioSpeed.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -90,16 +88,11 @@ fun AiServicesScreen(
         viewModel.reportCommand(text, result)
     }
 
-    var inputText by remember { mutableStateOf("") }
+    var inputText by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(messages.lastOrNull()) {
         if (messages.isNotEmpty()) listState.scrollToItem(messages.lastIndex)
-    }
-
-    LaunchedEffect(Unit) {
-        // No visible account is needed for ordinary AI questions.
-        viewModel.ensureAiAccess()
     }
 
     Scaffold(
@@ -119,40 +112,6 @@ fun AiServicesScreen(
                 tonalElevation = 2.dp,
                 shadowElevation = 8.dp
             ) {
-                if (!aiAccessReady) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                            .navigationBarsPadding(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (isPreparingAiAccess) {
-                            CircularProgressIndicator()
-                            Text(
-                                "جارٍ تجهيز المساعد الذكي… لا حاجة لإنشاء حساب.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        } else {
-                            Text(
-                                statusMessage.ifBlank {
-                                    "تعذر تجهيز المساعد المحلي. أعد المحاولة."
-                                },
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Button(
-                                onClick = viewModel::ensureAiAccess,
-                                enabled = !isPreparingAiAccess,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("إعادة المحاولة")
-                            }
-                        }
-                    }
-                } else {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -195,7 +154,6 @@ fun AiServicesScreen(
                             }
                         }
                     }
-                }
             }
         }
     ) { padding ->
@@ -208,8 +166,28 @@ fun AiServicesScreen(
             contentPadding = PaddingValues(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            audioError?.let { error ->
-                item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            if (messages.isEmpty()) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(24.dp)) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("ذكرٌ بدليل", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface)
+                            Text("اطلب ذكرًا مناسبًا أو أرسل نص حديث للتحقق من مصدره وحكم المحدّث.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Button(onClick = { inputText = "ما صحة حديث " }, modifier = Modifier.fillMaxWidth()) {
+                                Text("تحقق من حديث أو ذكر")
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { submit("أذكار الصباح") }, modifier = Modifier.weight(1f)) { Text("أذكار الصباح") }
+                                OutlinedButton(onClick = { submit("دعاء السفر") }, modifier = Modifier.weight(1f)) { Text("دعاء السفر") }
+                            }
+                            OutlinedButton(onClick = { submit("دعاء للهم والقلق") }, modifier = Modifier.fillMaxWidth()) { Text("دعاء للهم والقلق") }
+                            Text("الأذكار المحلية دون إنترنت. عند التحقق الخارجي تُرسل عبارة البحث إلى الدرر السنية فقط.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
             }
             itemsIndexed(messages) { messageIndex, message ->
                 ChatBubble(
@@ -217,6 +195,14 @@ fun AiServicesScreen(
                     isSaved = savedAiAzkar.contains(message.text),
                     playingId = activeRecording?.takeIf { isAudioPlaying && it.first == messageIndex }?.second,
                     onSave = { viewModel.saveAiZekr(message.text) },
+                    onShare = { text, source ->
+                        runCatching { ShareHelper.shareZekrAsImage(context, text, source) }
+                            .onFailure { android.widget.Toast.makeText(context, "تعذرت مشاركة الصورة.", android.widget.Toast.LENGTH_SHORT).show() }
+                    },
+                    onOpenSource = { url ->
+                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                            .onFailure { android.widget.Toast.makeText(context, "تعذر فتح المصدر.", android.widget.Toast.LENGTH_SHORT).show() }
+                    },
                     onPlay = { zekr ->
                         val key = messageIndex to zekr.id
                         if (isAudioPlaying && activeRecording == key) {
@@ -229,66 +215,9 @@ fun AiServicesScreen(
                     }
                 )
             }
-            if (!aiAccessReady) {
-                item {
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Text(
-                            if (isPreparingAiAccess) {
-                                "جارٍ تجهيز المساعد المحلي… لا تحتاج إلى إنشاء حساب."
-                            } else {
-                                statusMessage.ifBlank { "تعذر تجهيز المساعد. اضغط إعادة المحاولة في الأسفل." }
-                            },
-                            modifier = Modifier.padding(18.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            } else if (messages.size <= 1 && !isLoadingAi) {
-                item {
-                    Text("أوامر سريعة", style = MaterialTheme.typography.titleMedium)
-                    Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
-                        listOf("شغّل الاتصال", "شغّل أذكار الصباح", "افتح المسبحة").forEach { command ->
-                            TextButton(onClick = { submit(command) }) { Text(command) }
-                        }
-                    }
-                    MoodChips(onPick = { submit(it) })
-                }
+            audioError?.let { error ->
+                item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
-        }
-    }
-}
-
-private val MOODS = listOf(
-    Triple("قلق", "أشعر بالقلق", "worry"),
-    Triple("حزن", "أشعر بالحزن", "worry"),
-    Triple("ضيق", "أشعر بضيق في صدري", "distress"),
-    Triple("خوف", "أشعر بالخوف", "worry"),
-    Triple("سفر", "أنا مسافر الآن", "travel"),
-    Triple("مرض", "أنا أو أحد أحبابي مريض", "illness")
-).filter { RecordedAzkar.available(it.third) }.map { it.first to it.second }
-
-/** رقائق شعور سريعة قبل الكتابة: تُرسل طلباً جاهزاً للمساعد. */
-@Composable
-private fun MoodChips(onPick: (String) -> Unit) {
-    Column {
-        Text("كيف تشعر الآن؟", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(10.dp))
-        MOODS.chunked(5).forEach { row ->
-            Row(
-                Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                row.forEach { (label, phrase) ->
-                    com.example.ui.components.BaqiyatChip(
-                        text = label,
-                        onClick = { onPick("$phrase. اقترح لي ذكراً أو دعاءً مناسباً من الأحاديث الصحيحة مع مصدره.") }
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -299,7 +228,9 @@ fun ChatBubble(
     isSaved: Boolean = false,
     playingId: Int? = null,
     onSave: () -> Unit = {},
-    onPlay: (Zekr) -> Unit = {}
+    onPlay: (Zekr) -> Unit = {},
+    onShare: (String, String) -> Unit = { _, _ -> },
+    onOpenSource: (String) -> Unit = {}
 ) {
     val alignment = if (message.isUser) Alignment.CenterStart else Alignment.CenterEnd
     val bubbleColor = if (message.isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
@@ -327,6 +258,19 @@ fun ChatBubble(
                         fontSize = 15.sp,
                         lineHeight = 23.sp
                     )
+                    message.evidence.forEach { evidence ->
+                        Spacer(Modifier.height(12.dp))
+                        EvidenceCard(evidence) { onShare(evidence.shareText(), "الدرر السنية") }
+                    }
+                    message.sourceUrl?.let { url ->
+                        TextButton(onClick = { onOpenSource(url) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("فتح المصدر · الدرر السنية")
+                        }
+                    }
+                    if (message.shareable) {
+                        OutlinedButton(onClick = { onShare(message.text, "الباقيات · الأذكار المحلية") },
+                            modifier = Modifier.fillMaxWidth()) { Text("مشاركة كصورة") }
+                    }
                     if (!message.isUser && !message.isLoading && message.recordings.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         message.recordings.forEachIndexed { index, zekr ->
@@ -345,6 +289,29 @@ fun ChatBubble(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EvidenceCard(evidence: HadithEvidence, onShare: () -> Unit) {
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("حكم المحدّث", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(evidence.grade, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface)
+            Text(evidence.scholar, style = MaterialTheme.typography.bodySmall)
+            HorizontalDivider()
+            if (evidence.excerpt) Text("مقتطف من الرواية", style = MaterialTheme.typography.labelMedium)
+            Text(evidence.text, style = MaterialTheme.typography.bodyLarge, lineHeight = 28.sp)
+            if (evidence.narrator.isNotBlank()) Text("الراوي: ${evidence.narrator}", style = MaterialTheme.typography.bodySmall)
+            Text("المصدر: ${evidence.book}${if (evidence.number.isNotBlank()) " · ${evidence.number}" else ""}",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) { Text("مشاركة كصورة") }
         }
     }
 }
@@ -380,7 +347,7 @@ private fun ThinkingIndicator() {
         }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                text = "جاري التحضير...",
+                text = "جارٍ البحث والتحقق…",
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )

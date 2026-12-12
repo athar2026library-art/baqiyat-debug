@@ -7,6 +7,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +21,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
@@ -152,15 +157,15 @@ class MainActivity : ComponentActivity() {
 
             val isDarkMode by viewModel.isDarkMode.collectAsState()
             val accent by viewModel.accentTheme.collectAsState()
-            val onboardingComplete by settingsRepository.onboardingCompleteFlow.collectAsState(initial = false)
+            val onboardingComplete by settingsRepository.onboardingCompleteFlow.collectAsState(initial = null)
 
             val timeMode = rememberTimeMode(isDarkMode)
             BaqiyatTheme(mode = timeMode, accent = accent) {
                 BaqiyatBackground {
-                    if (onboardingComplete) {
+                    if (onboardingComplete == true) {
                         AppNavGraph(viewModel = viewModel, reminderId = pendingReminderId,
                             onReminderOpened = { pendingReminderId = null; intent.removeExtra("open_reminder_id") })
-                    } else {
+                    } else if (onboardingComplete == false) {
                         BaqiyatOnboarding(onDone = {
                             lifecycleScope.launch { settingsRepository.setOnboardingComplete() }
                             if (android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -179,23 +184,31 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun BaqiyatOnboarding(onDone: () -> Unit) {
-    var page by remember { mutableStateOf(0) }
+    var page by rememberSaveable { mutableStateOf(0) }
     val pages = listOf(
         Triple("وردك اليومي بين يديك", "ابدأ بأذكار الصباح والمساء بواجهة هادئة تساعدك على الاستمرار.", com.baqiyat.azkar.R.drawable.logo_baqiyat),
-        Triple("اقرأ بتركيز وراحة", "خصّص حجم الخط، فعّل الوضع الليلي، وتابع آخر موضع وصلت إليه.", com.baqiyat.azkar.R.drawable.logo_baqiyat),
-        Triple("ابقَ على تواصل", "أرسل اقتراحاتك وشكاواك، وتابع ردود فريق الباقيات وإشعارات التحديثات.", com.baqiyat.azkar.R.drawable.logo_baqiyat)
+        Triple("تابع وردك براحة", "استمع للأذكار أو اقرأها، واحفظ تقدّمك واضبط تذكيراتك اليومية.", com.baqiyat.azkar.R.drawable.logo_baqiyat),
+        Triple("ذكرٌ بدليل", "تحقّق من مصدر الحديث وحكم المحدّث عبر المساعد الذكي، وشارك الأذكار الموثقة كصورة.", com.baqiyat.azkar.R.drawable.logo_baqiyat)
     )
     val current = pages[page]
-    Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(48.dp))
-        Image(painterResource(current.third), contentDescription = "شعار الباقيات", modifier = Modifier.size(154.dp))
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Spacer(Modifier.height(24.dp))
+        Image(painterResource(current.third), contentDescription = "شعار الباقيات", modifier = Modifier.size(112.dp))
         Spacer(Modifier.height(30.dp))
         androidx.compose.material3.Text("مرحباً بك في الباقيات", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Spacer(Modifier.height(12.dp))
-        androidx.compose.material3.Text(current.first, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(12.dp))
-        androidx.compose.material3.Text(current.second, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 26.sp)
-        Spacer(Modifier.weight(1f))
+        OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                androidx.compose.material3.Text("الخطوة ${page + 1} من ${pages.size}", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.material3.Text(current.first, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface)
+                androidx.compose.material3.Text(current.second, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 26.sp)
+            }
+        }
+        Spacer(Modifier.height(32.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             pages.indices.forEach { index ->
                 Box(Modifier.size(if (index == page) 26.dp else 8.dp, 8.dp).background(if (index == page) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline.copy(alpha = .35f), RoundedCornerShape(8.dp)))

@@ -32,6 +32,7 @@ sealed interface AssistantCommand {
                 .removePrefix("بدي ").removePrefix("اريد ").removePrefix("عايز ")
                 .removeSuffix(" فورا").removeSuffix(" الان").trim()
             if (text.isBlank() || text.contains('؟') || text.contains('?')) return null
+            if (text in setOf("اقدم اقتراح", "تقديم اقتراح", "ارسل اقتراح", "ارسال اقتراح")) return Open("feedback")
             val verb = listOf("افتح ", "تفتح ", "شغل ", "تشغل ", "تشغيل ", "فعل ", "تفعل ", "تفعيل ", "اقرا ", "تقرا ", "اسمعني ", "سمعني ")
                 .firstOrNull { text.startsWith(it) } ?: return if (text == "الاوامر") Help else null
             val target = text.removePrefix(verb).trim()

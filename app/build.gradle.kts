@@ -100,6 +100,7 @@ dependencies {
   implementation(libs.firebase.auth)
   implementation(libs.firebase.messaging)
   implementation(libs.okhttp)
+  implementation("org.jsoup:jsoup:1.21.2")
   implementation("com.google.firebase:firebase-functions")
   implementation("com.google.firebase:firebase-storage")
   implementation(libs.androidx.credentials)

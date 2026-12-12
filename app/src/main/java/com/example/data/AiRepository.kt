@@ -1,13 +1,23 @@
 package com.example.data
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-data class AiReply(val text: String, val recordings: List<Zekr> = emptyList())
+data class AiReply(
+    val text: String,
+    val recordings: List<Zekr> = emptyList(),
+    val evidence: List<HadithEvidence> = emptyList(),
+    val sourceUrl: String? = null,
+    val shareable: Boolean = false
+)
 
-/** Fast offline retrieval; never generates religious text or waits for a model. */
-class AiRepository(@Suppress("UNUSED_PARAMETER") context: Context? = null) {
+/** Local retrieval first; explicit verification uses attributed primary-source results. */
+class AiRepository(
+    context: Context? = null,
+    private val hadithLookup: HadithLookup? = if (context != null) DorarHadithLookup() else null
+) {
     private data class Topic(
         val id: String,
         val title: String,
@@ -48,27 +58,68 @@ class AiRepository(@Suppress("UNUSED_PARAMETER") context: Context? = null) {
     suspend fun ask(message: String): String = askReply(message).text
 
     suspend fun askReply(message: String): AiReply = withContext(Dispatchers.Default) {
-        answerLocally(message.trim().take(MAX_INPUT_CHARS))
+        val input = message.trim()
+        if (input.length > MAX_INPUT_CHARS) return@withContext AiReply("أرسل نص الذكر أو مقتطفًا أقصر للتحقق منه.")
+        val verification = verificationPhrase(input)
+        if (verification != null) return@withContext verify(verification)
+        if (isSupplication(input)) {
+            val exact = corpus.firstOrNull { normalizedWords(it.text) == normalizedWords(input) }
+            if (exact != null) return@withContext answerLocally(input, knownMatches = listOf(exact))
+            return@withContext verify(input)
+        }
+        answerLocally(input)
     }
 
-    suspend fun explainZekr(zekr: String): String {
-        val query = ArabicText.normalize(zekr.trim().take(MAX_INPUT_CHARS))
-        if (query.length < 2) return "اكتب نص الذكر الذي تريد معرفة مصدره."
+    suspend fun explainZekr(zekr: String): String = askReply("ما صحة حديث $zekr").let { reply ->
+        (listOf(reply.text) + reply.evidence.map { it.shareText() }).joinToString("\n\n")
+    }
 
-        val match = corpus
-            .map { item -> item to relevance(query, item) }
-            .filter { it.second > 0 }
-            .maxByOrNull { it.second }
-            ?.first
-            ?: return "لم أجد هذا النص ضمن الأذكار المضمّنة في التطبيق؛ لا أريد أن أنسب له مصدرًا غير متحقق منه."
-
-        return buildString {
-            appendLine(match.text)
-            appendLine()
-            if (match.source.isNotBlank()) appendLine("المصدر المذكور في التطبيق: ${match.source}")
-            if (match.fadl.isNotBlank()) appendLine("المعنى أو الفضل المسجّل: ${match.fadl}")
-            append("هذه معلومات من قاعدة الأذكار المحلية، وليست فتوى.")
+    private suspend fun verify(raw: String): AiReply {
+        val phrase = raw.trim().trim('«', '»', '"', '؟', '?', ':', '،', '.').trim()
+        if (phrase.length !in 3..200 || normalizedWords(phrase).split(" ").size < 2 ||
+            normalizedWords(phrase) in setOf("اذكار الصباح", "اذكار المساء", "هذا الذكر", "هذا الحديث", "هذا الدعاء") ||
+            !phrase.any { it in 'ء'..'ي' } || phrase.contains('@') || phrase.contains("://") ||
+            Regex("[0-9٠-٩]{7,}").containsMatchIn(phrase)) {
+            return AiReply("اكتب نص الحديث أو الذكر نفسه (من كلمتين إلى 200 حرف) للتحقق من مصدره، دون بيانات شخصية.")
         }
+        val url = dorarSearchUrl(phrase)
+        val lookup = hadithLookup ?: return AiReply("التحقق الخارجي غير متاح الآن. لا أستطيع الجزم بصحة النص.", sourceUrl = url)
+        return try {
+            val evidence = evidenceForPhrase(phrase, lookup.search(phrase))
+            if (evidence.isEmpty()) AiReply("لم أجد في نتائج البحث رواية مطابقة للعبارة. هذا لا يعني أنها ضعيفة أو غير واردة.", sourceUrl = url)
+            else AiReply("نتائج مطابقة من الموسوعة الحديثية. الحكم المنقول يخص الرواية المعروضة، لا كل صيغة مشابهة.",
+                evidence = evidence, sourceUrl = url)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            AiReply("تعذر الوصول إلى المصدر الآن. لم يتم التحقق من صحة النص؛ حاول مجددًا أو افتح المصدر.", sourceUrl = url)
+        }
+    }
+
+    private fun isSupplication(raw: String): Boolean {
+        val words = normalizedWords(raw)
+        return listOf("اللهم ", "سبحان ", "لا اله ", "الحمد لله", "استغفر الله", "ربنا ").any { words.startsWith(it) }
+    }
+
+    private fun verificationPhrase(raw: String): String? {
+        // Keep the original text for search; normalization is only for detecting intent.
+        val folded = ArabicText.fold(raw)
+        val words = folded.text
+        val prefixes = listOf("ما صحه حديث", "ما صحه ذكر", "ما صحه دعاء", "ما صحه", "هل ورد ذكر", "هل ورد حديث", "هل ورد", "هل هذا الذكر صحيح", "هل هذا الحديث صحيح", "هل هذا الدعاء صحيح", "هل هذا الذكر وارد", "هل هذا الحديث وارد", "هل هذا الذكر", "هل هذا الحديث", "تحقق من حديث", "تحقق من ذكر", "تحقق من", "ابحث عن حديث", "هل حديث", "هل ذكر", "هل دعاء", "هل الذكر", "هل الدعاء", "هل الحديث", "هل ثبت", "هل يصح", "صحه حديث", "صحه ذكر")
+        val prefix = prefixes.firstOrNull { words == it || words.startsWith("$it ") || words.startsWith("$it:") || words.startsWith("$it؟") }
+        val genericEnding = listOf(" صحيح", " وارد", " ثابت", " في السنه").firstOrNull {
+            words.trimEnd('؟', '?', ' ', '.').endsWith(it)
+        }
+        if (prefix == null && !(words.startsWith("هل ") && genericEnding != null && isSupplication(raw.drop(3).trim())) &&
+            !(isSupplication(raw) && genericEnding != null)) return null
+        val quoted = Regex("«([^»]+)»|\"([^\"]+)\"").find(raw)
+        if (quoted != null) return quoted.groupValues.drop(1).firstOrNull { it.isNotBlank() }.orEmpty()
+        val start = prefix?.length ?: if (words.startsWith("هل ")) 4 else 0
+        val end = words.trimEnd('؟', '?', ' ', '.').length - (genericEnding?.length ?: 0)
+        if (end <= start) return ""
+        val startIndex = folded.map.getOrNull(start) ?: return ""
+        val endIndex = folded.map.getOrNull(end) ?: raw.length
+        return raw.substring(startIndex, endIndex).trim().trim(':', '؟', '?').trim()
     }
 
     suspend fun suggestZekrForFeeling(feeling: String): String = ask(feeling)
@@ -76,7 +127,7 @@ class AiRepository(@Suppress("UNUSED_PARAMETER") context: Context? = null) {
     private fun answerLocally(rawInput: String, knownTopic: Topic? = null, knownMatches: List<Zekr>? = null): AiReply {
         val input = ArabicText.normalize(rawInput.trim().take(MAX_INPUT_CHARS))
         if (input.length < 2) return AiReply("اكتب سؤالك أو صف ما تحتاج إليه من ذكر.")
-        val topic = knownTopic ?: findTopic(input)
+        val topic = if (knownMatches != null) knownTopic else knownTopic ?: findTopic(input)
         // A travel request needs the actual complete sourced supplication, not just
         // the generic recorded basmala. Text-only when no exact audio is approved.
         if (topic?.id == "travel") {
@@ -87,13 +138,13 @@ class AiRepository(@Suppress("UNUSED_PARAMETER") context: Context? = null) {
                 appendLine("1. ${item.text}")
                 appendLine("المصدر: ${item.source}")
                 append(if (recording == null) "متاح للقراءة فقط؛ لا يوجد تسجيل مطابق." else "من الأذكار المحلية، دون اتصال.")
-            }, listOfNotNull(recording))
+            }, listOfNotNull(recording), shareable = item.source.isNotBlank())
         }
         val matches = knownMatches ?: selectMatches(input, topic)
         if (matches.isEmpty()) {
-            return AiReply("لم أجد تطابقًا في قاعدة الأذكار المحلية. جرّب طلبًا آخر.")
+            return AiReply("لم أجد تطابقًا في قاعدة الأذكار المحلية. اكتب نص الذكر للتحقق من مصدره عبر الإنترنت.")
         }
-        val heading = topic?.title ?: "أقرب الأذكار الموجودة في التطبيق"
+        val heading = topic?.title ?: "الذكر المطابق في التطبيق"
         return AiReply(buildString {
             appendLine("$heading:")
             appendLine()
@@ -105,7 +156,7 @@ class AiRepository(@Suppress("UNUSED_PARAMETER") context: Context? = null) {
             }
             appendLine()
             append("من الأذكار المحلية، دون اتصال.")
-        }, matches)
+        }, matches, shareable = matches.all { it.source.isNotBlank() })
     }
 
     private fun selectMatches(input: String, topic: Topic? = findTopic(ArabicText.normalize(input))): List<Zekr> {
@@ -113,7 +164,7 @@ class AiRepository(@Suppress("UNUSED_PARAMETER") context: Context? = null) {
             val inTopic = RecordedAzkar.forCategory(topic.id).take(MAX_RESULTS)
             return inTopic
         }
-        return rankedMatches(input)
+        return corpus.filter { normalizedWords(it.text) == normalizedWords(input) }.take(MAX_RESULTS)
     }
 
     private val topicMatchers by lazy {
@@ -126,56 +177,8 @@ class AiRepository(@Suppress("UNUSED_PARAMETER") context: Context? = null) {
             rules.filter { it.second.containsMatchIn(input) }.maxOfOrNull { it.first }?.let { topic to it }
         }.maxByOrNull { it.second }?.first
 
-    private data class IndexedZekr(val item: Zekr, val text: String, val searchable: String)
-    private val index by lazy {
-        corpus.map { item ->
-            val title = CategoryDefaults.builtIn.firstOrNull { it.id == item.category }?.title.orEmpty()
-            IndexedZekr(item, ArabicText.normalize(item.text),
-                ArabicText.normalize("${item.text} ${item.source} ${item.fadl} $title ${item.category}"))
-        }
-    }
-
-    private fun rankedMatches(input: String): List<Zekr> {
-        val tokens = ArabicText.normalize(input)
-            .split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.length >= 3 && it !in STOP_WORDS }
-            .distinct()
-        if (tokens.isEmpty()) return emptyList()
-
-        return index
-            .map { entry ->
-                val score = tokens.sumOf { token ->
-                    when {
-                        entry.text.contains(token) -> 4
-                        entry.searchable.contains(token) -> 2
-                        else -> 0
-                    }
-                }
-                entry.item to score
-            }
-            .filter { it.second >= if (tokens.size > 1) 6 else 4 }
-            .sortedByDescending { it.second }
-            .take(MAX_RESULTS)
-            .map { it.first }
-    }
-
-    private fun relevance(query: String, item: Zekr): Int {
-        val text = ArabicText.normalize(item.text)
-        return when {
-            text == query -> 100
-            text.contains(query) -> 50
-            query.contains(text) && text.length > 12 -> 25
-            else -> 0
-        }
-    }
-
     private companion object {
         const val MAX_INPUT_CHARS = 500
         const val MAX_RESULTS = 2
-        val STOP_WORDS = setOf(
-            "هل", "كيف", "ماذا", "ما", "متى", "اين", "هذا", "هذه",
-            "من", "الى", "على", "عن", "عند", "لي", "انا", "اريد",
-            "ممكن", "فضلا", "اقترح", "اعطني", "اذكار", "ذكر", "دعاء"
-        )
     }
 }
